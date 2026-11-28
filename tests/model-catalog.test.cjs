@@ -11,11 +11,24 @@ class Notice {
   }
 }
 let nextClient;
+let lastClientOptions;
 class CopilotClient {
-  constructor() {
+  constructor(options) {
+    lastClientOptions = options;
     return nextClient;
   }
 }
+
+// Tests never touch the real file system.
+const createdDirectories = [];
+let mkdirError = null;
+const fsStub = {
+  existsSync: () => false,
+  mkdirSync: (dir, options) => {
+    if (mkdirError) throw mkdirError;
+    createdDirectories.push({ dir, options });
+  },
+};
 
 const mocks = {
   obsidian: {
@@ -34,6 +47,7 @@ const mocks = {
   './requestPositionTracker': {},
   './inlineEditPopup': {},
   './inlineDiffView': {},
+  fs: fsStub,
 };
 function loadSource(file) {
   const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
@@ -49,6 +63,8 @@ function loadSource(file) {
   return moduleStub.exports;
 }
 
+const sessionPolicy = loadSource('sessionPolicy.ts');
+mocks['./sessionPolicy'] = sessionPolicy;
 const { CopilotChatView } = loadSource('chatView.ts');
 mocks['./chatView'] = { CopilotChatView, VIEW_TYPE_COPILOT_CHAT: 'copilot-chat' };
 const Plugin = loadSource('main.ts').default;
@@ -159,4 +175,55 @@ test('reconnecting closes chat sessions before stopping the old client', async (
   await plugin.initializeCopilotClient();
   assert.deepEqual(order, ['sessions closed', 'client stopped']);
   assert.equal(plugin.copilotClient, nextClient);
+});
+
+test('the CLI process starts in the plugin-owned working directory', async () => {
+  createdDirectories.length = 0;
+  mkdirError = null;
+  nextClient = { start: async () => {}, listModels: async () => [{ id: 'auto', name: 'Auto' }] };
+  const { plugin } = createPlugin();
+  await plugin.initializeCopilotClient();
+  assert.equal(createdDirectories.length, 1);
+  const { dir, options } = createdDirectories[0];
+  assert.match(dir, /copilot-agents[\\/]workspace$/);
+  assert.deepEqual(options, { recursive: true });
+  assert.equal(lastClientOptions.runtime.workingDirectory, dir);
+  assert.equal(plugin.workspaceDirectory, dir);
+});
+
+test('a working directory that cannot be created stops the start', async () => {
+  notices.length = 0;
+  mkdirError = new Error('EACCES: permission denied');
+  lastClientOptions = undefined;
+  nextClient = { start: async () => { throw new Error('must not start'); } };
+  const { plugin } = createPlugin();
+  try {
+    await plugin.initializeCopilotClient();
+  } finally {
+    mkdirError = null;
+  }
+  assert.equal(plugin.copilotClient, null);
+  assert.equal(plugin.workspaceDirectory, null);
+  assert.equal(lastClientOptions, undefined);
+  assert.ok(notices.some((message) =>
+    message.includes('copilot-agents') && message.includes('EACCES')));
+});
+
+test('chat sessions deny tools and run in the plugin-owned working directory', async () => {
+  const { ChatSessionManager } = loadSource('chatSession.ts');
+  const createdWith = [];
+  const plugin = {
+    workspaceDirectory: '/state/copilot-agents/workspace',
+    copilotClient: {
+      createSession: async (config) => {
+        createdWith.push(config);
+        return { on: () => () => {} };
+      },
+    },
+  };
+  const manager = new ChatSessionManager(plugin);
+  await manager.getOrCreateSession({ id: 't1', model: 'auto', messages: [] });
+  assert.equal(createdWith.length, 1);
+  assert.equal(createdWith[0].permissions.onRequest, sessionPolicy.denyAllTools);
+  assert.equal(createdWith[0].workingDirectory, '/state/copilot-agents/workspace');
 });

@@ -1,10 +1,12 @@
 import { App, Editor, MarkdownView, Menu, Plugin, PluginManifest, PluginSettingTab, Setting, Notice, FuzzySuggestModal, TextComponent, type EventRef } from 'obsidian';
-import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions } from '@microsoft/copilot-sdk';
+import { CopilotClient, CopilotSession, RuntimeConnection, type CopilotClientOptions } from '@microsoft/copilot-sdk';
 import type { EditorView } from '@codemirror/view';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { existsSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
+import { homedir } from 'os';
 import { spinnerPlugin, SpinnerPlugin } from './spinnerPlugin';
+import { denyAllTools, getWorkspaceDirectory } from './sessionPolicy';
 import {
   requestPositionTracker,
   trackSelectionRange,
@@ -286,6 +288,8 @@ class CopilotActionModal extends FuzzySuggestModal<CopilotAction> {
 export default class CopilotPlugin extends Plugin {
   settings!: CopilotPluginSettings;
   copilotClient: CopilotClient | null = null;
+  /** Working directory the current client was started with (ADR 0009). */
+  workspaceDirectory: string | null = null;
   availableModels: { id: string; name: string }[] = [];
   private abortControllers: AbortController[] = [];
   private escapeHandler: (event: KeyboardEvent) => void;
@@ -395,6 +399,7 @@ export default class CopilotPlugin extends Plugin {
       try { await this.copilotClient.stop(); } catch { /* ignore */ }
       this.copilotClient = null;
     }
+    this.workspaceDirectory = null;
     this.availableModels = [];
     this.updateChatModelSelectors();
 
@@ -407,6 +412,23 @@ export default class CopilotPlugin extends Plugin {
 
       if (!cliPath) {
         const message = 'GitHub Copilot CLI not found. Please install it using winget, npm, or your package manager.';
+        console.error(message);
+        new Notice(message, 8000);
+        return;
+      }
+
+      // The CLI and its sessions run in an empty, plugin-owned directory outside
+      // the vault, never in Obsidian's own working directory (ADR 0009).
+      const workspaceDirectory = getWorkspaceDirectory({
+        platform: process.platform,
+        env: process.env,
+        homedir: homedir(),
+      });
+      try {
+        mkdirSync(workspaceDirectory, { recursive: true });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        const message = `Copilot could not create its working directory ${workspaceDirectory}: ${reason}`;
         console.error(message);
         new Notice(message, 8000);
         return;
@@ -425,7 +447,11 @@ export default class CopilotPlugin extends Plugin {
 
       // Spawned connections keep the runtime in a separate CLI process. The SDK's
       // default (in-process native runtime) is deliberately not used.
-      const processOptions = { path: cliPath, env: getCopilotCliEnvironment() };
+      const processOptions = {
+        path: cliPath,
+        env: getCopilotCliEnvironment(),
+        workingDirectory: workspaceDirectory,
+      };
       const clientOptions: CopilotClientOptions = {
         mode: 'coding-agent',
         runtime: isWindows
@@ -434,6 +460,7 @@ export default class CopilotPlugin extends Plugin {
       };
 
       this.copilotClient = new CopilotClient(clientOptions);
+      this.workspaceDirectory = workspaceDirectory;
 
       console.log('Starting Copilot client...');
       await this.copilotClient.start();
@@ -677,9 +704,11 @@ export default class CopilotPlugin extends Plugin {
           streaming: true,
           includeSubAgentStreamingEvents: false,
         },
+        // No tool runs until the approval dialog exists (ADR 0009).
         permissions: {
-          onRequest: approveAll,
+          onRequest: denyAllTools,
         },
+        workingDirectory: this.workspaceDirectory ?? undefined,
         systemMessage: {
           content: action.system,
         },

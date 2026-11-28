@@ -12,11 +12,17 @@ Copilot CLI discovery:
 - **macOS/Linux:** `/opt/homebrew/bin/copilot`, `/usr/local/bin/copilot`, then `which copilot`
 - A path set in the settings (CLI path override) takes precedence over discovery
 
+Session policy (ADR 0009, interim until `tool-permissions`):
+
+- **Tools are denied:** every session (chat and editor actions) uses `denyAllTools`, which rejects each tool permission request with feedback that tools are not available. Nothing calls `approveAll`.
+- **Working directory:** the CLI process and every session run in an empty, plugin-owned directory outside the vault, created before the CLI starts (macOS `~/Library/Application Support/copilot-agents/workspace`, Windows `%LOCALAPPDATA%\copilot-agents\workspace`, Linux `$XDG_STATE_HOME/copilot-agents/workspace`). If it cannot be created, the CLI is not started.
+
 ## Source files
 
 - **`src/main.ts`** — Plugin entry point. `CopilotPlugin` (extends Obsidian `Plugin`), settings tab (including the model catalog), action modal and the core `executeAction()` streaming logic. Manages CLI detection, SDK client lifecycle, session creation and text insertion. Registers the inline edit command and the "Send to Copilot Chat" context menu.
 - **`src/chatView.ts`** — Sidebar chat panel (`ItemView`). Chat threads, message rendering via `MarkdownRenderer`, streaming responses, selection context chips. `setContextAndFocus()` takes text from the context menu and shows a dismissible chip above the input.
 - **`src/chatSession.ts`** — Manages `CopilotSession` instances per chat thread. Delegates `assistant.message_delta` to a replaceable handler so handlers don't stack on reused sessions.
+- **`src/sessionPolicy.ts`** — Interim session policy from [ADR 0009](adr/0009-deny-tools-and-own-working-directory.md): `denyAllTools` permission handler and `getWorkspaceDirectory()` for the per-OS working directory. Pure functions, no Obsidian or SDK runtime dependency.
 - **`src/chatTypes.ts`** — Types and constants for chat (`ChatMessage`, `ChatThread`, `CopilotChatSettings`).
 - **`src/inlineEditPopup.ts`** — Floating inline edit popup above the selection (`EditorView.coordsAtPos()`): input, submit, append/replace toggle. Enter submits, Escape dismisses.
 - **`src/inlineDiffView.ts`** — CM6 state field and widgets that show a proposed edit as an inline diff with keep/undo before it is committed (`showInlineDiff()`).

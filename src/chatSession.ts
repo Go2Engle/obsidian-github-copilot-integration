@@ -1,5 +1,6 @@
-import { CopilotSession, approveAll, type SessionEvent } from '@microsoft/copilot-sdk';
+import { CopilotSession, type SessionEvent } from '@microsoft/copilot-sdk';
 import type CopilotPlugin from './main';
+import { denyAllTools } from './sessionPolicy';
 import { ChatThread } from './chatTypes';
 
 // ── Chat Session Manager ───────────────────────────────────────────────────────
@@ -40,9 +41,11 @@ export class ChatSessionManager {
           streaming: true,
           includeSubAgentStreamingEvents: false,
         },
+        // No tool runs until the approval dialog exists (ADR 0009).
         permissions: {
-          onRequest: approveAll,
+          onRequest: denyAllTools,
         },
+        workingDirectory: this.plugin.workspaceDirectory ?? undefined,
         systemMessage: {
           content: 'You are a helpful AI assistant integrated into Obsidian. When helping users with their documents, provide suggestions, explanations, and content they can use. Never attempt to create, modify, or save files yourself - only provide the content or suggestions. If the user asks you to make changes to their document, provide the modified content that they can review and apply.',
         },
