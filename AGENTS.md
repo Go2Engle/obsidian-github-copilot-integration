@@ -21,6 +21,7 @@ Obsidian desktop plugin that runs GitHub Copilot inside the vault. It talks to a
 ```bash
 npm install              # Install dependencies
 npm test                 # node --test tests/ (also runs in CI)
+npm run test:integration # Opt-in tests against the installed Copilot CLI (needs copilot login; not in CI)
 npm run build            # Build + copy to the local dev vault (needs copy-to-obsidian.sh)
 npm run build:release    # Production build only (used by CI)
 npm run dev              # Watch mode with auto-copy to the vault
@@ -36,7 +37,6 @@ Local setup: copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and set 
 - **Externals:** `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view` (provided by Obsidian) and `koffi` (unused in-process transport) are not bundled.
 - **Tests:** tests transpile `src/*.ts` with TypeScript and replace imports with stubs. A new local import in `main.ts` or `chatView.ts` needs a stub in the test file.
 
-## Workflow (OpenSpec)
 ## Manual checks in Obsidian
 
 Agents run manual checks themselves through the official Obsidian CLI (`obsidian`, Obsidian 1.12+, enabled in Settings → General → Command line interface) against the running dev vault. The human only confirms what cannot be checked this way.
@@ -47,6 +47,7 @@ Agents run manual checks themselves through the official Obsidian CLI (`obsidian
 - **Behaviour of the Copilot CLI itself** (e.g. which tools ask for permission) is checked with the opt-in integration tests (`npm run test:integration`, needs the installed CLI and `copilot login`), not through Obsidian.
 - Record what was checked and how in the change's `tasks.md`, so the check can be repeated.
 
+## Workflow (OpenSpec)
 
 - Plan and build changes with OpenSpec; use the skills (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, `openspec-explore`) rather than editing specs ad hoc.
 - Specs live in `openspec/specs/<capability>/spec.md`, named exactly as in the product spec.

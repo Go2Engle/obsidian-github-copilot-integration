@@ -54,3 +54,5 @@ esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018).
 ## Tests
 
 `node --test tests/`. Tests transpile `src/*.ts` with TypeScript and stub `obsidian`, the SDK and local modules.
+
+`npm run test:integration` (`node --test tests-integration/`) runs opt-in tests against the installed Copilot CLI with the real SDK: `tool-permissions.test.cjs` creates sessions with the plugin's session policy and checks that shell, write, read and URL tool requests are rejected and have no effect, and reports tools that ran without a permission request. They need `copilot login` and network access, use premium requests, take a few minutes, and skip when the CLI is missing or signed out. They are not part of `npm test` or CI.
