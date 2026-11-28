@@ -58,4 +58,8 @@ operations:
       - Do not change the SDK version or the build.js patches unless the change is about them
   archive:
     guidance:
+      - Run the OpenSpec verify workflow (openspec-verify-change) on the change first, and run it again after every fix
+      - Archive only when verify reports no critical issues and every warning is either fixed or accepted by the human
+      - The agent may fix critical issues and warnings on its own (code and tests, or the artifacts via openspec-update-change when the spec or design was wrong); it must not accept a warning without fixing it. Ask the human instead, and record each accepted warning with its reason in tasks.md
+      - Checks verify reports as Not verified are listed in the summary; they do not count as passed
       - Before archiving, check that the capability table in docs/product-spec.md is still accurate
