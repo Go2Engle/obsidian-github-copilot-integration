@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'release/**'
     paths:
       - package.json
       - manifest.json
@@ -19,15 +20,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check if version is already released
+      - name: Check version and release channel
         id: version
         run: |
           tag=$(jq -r .version manifest.json)
-          if git ls-remote --tags origin "$tag" | grep -q "$tag"; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          branch="${GITHUB_REF_NAME}"
+
+          # Pre-release versions contain a hyphen (e.g. 1.5.0-rc.1, 1.5.0-dev.1).
+          if [[ "$tag" == *-* ]]; then prerelease=true; else prerelease=false; fi
+
+          # Obsidian's built-in updater reads manifest.json from main, so a
+          # pre-release version there would ship to every user.
+          if [ "$branch" = "main" ] && [ "$prerelease" = "true" ]; then
+            echo "::error::Pre-release version '$tag' must not be released from main."
+            exit 1
           fi
+
+          skip=false
+          # Release branches only publish pre-releases; final versions come from main.
+          if [ "$branch" != "main" ] && [ "$prerelease" = "false" ]; then
+            echo "::notice::Version '$tag' is not a pre-release; skipping release on '$branch'."
+            skip=true
+          fi
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "::notice::Tag '$tag' already exists; skipping release."
+            skip=true
+          fi
+
+          # 'exists' gates the remaining steps.
+          echo "exists=$skip" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
@@ -75,16 +98,23 @@ jobs:
           git tag "$tag"
           git push origin "$tag"
 
-          if [ -n "$PR_BODY" ]; then
-            gh release create "$tag" \
-              --title="$tag" \
-              --draft \
-              --notes "$PR_BODY" \
-              dist/main.js manifest.json styles.css
+          # Pre-releases are published immediately so BRAT testers can install
+          # them; Obsidian's updater ignores them. Final releases stay drafts.
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            channel_flags=(--prerelease)
           else
-            gh release create "$tag" \
-              --title="$tag" \
-              --draft \
-              --generate-notes \
-              dist/main.js manifest.json styles.css
+            channel_flags=(--draft)
           fi
+
+          if [ -n "$PR_BODY" ]; then
+            notes_flags=(--notes "$PR_BODY")
+          else
+            notes_flags=(--generate-notes)
+          fi
+
+          gh release create "$tag" \
+            --title="$tag" \
+            --target "${{ github.sha }}" \
+            "${channel_flags[@]}" \
+            "${notes_flags[@]}" \
+            dist/main.js manifest.json styles.css

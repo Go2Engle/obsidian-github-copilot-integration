@@ -64,7 +64,11 @@ SDK communication mode is platform-specific:
 
 ## Release Process
 
-GitHub Actions workflow (`.github/workflows/main.yml`): push a git tag → builds with `npm run build:release` → creates draft release with `dist/main.js`, `manifest.json`, `styles.css`.
+GitHub Actions workflow (`.github/workflows/main.yml`) runs on pushes to `main` or `release/**` that change `package.json` or `manifest.json`. It reads the version from `manifest.json`, builds with `npm run build:release`, creates the git tag itself, and uploads `dist/main.js`, `manifest.json`, `styles.css`. Existing tags are skipped.
+
+- **Final releases** (`1.5.0`): from `main` only, created as a draft to review and publish.
+- **Release candidates** (`1.5.0-rc.1`, `1.5.0-rc.2`, …; also `-dev.N`): from a `release/x.y` branch, published immediately as a GitHub pre-release. Testers install them via BRAT; Obsidian's built-in updater ignores them. The workflow fails if a pre-release version reaches `main`, and skips non-pre-release versions on release branches.
+- Bump `manifest.json` and `package.json` together; use a new RC number for every build.
 
 ## Local Development Setup
 
