@@ -96,7 +96,7 @@ GitHub Copilot Integration is an Obsidian plugin that integrates GitHub Copilot 
 
 ## Technical Details
 
-This plugin uses the official [@github/copilot-sdk](https://github.com/github/copilot-sdk) for TypeScript/Node.js. Key features:
+This plugin uses the official [@microsoft/copilot-sdk](https://github.com/microsoft/copilot-sdk) for TypeScript/Node.js. Key features:
 
 - **CopilotClient**: Manages the connection to GitHub Copilot CLI
 - **Session Management**:

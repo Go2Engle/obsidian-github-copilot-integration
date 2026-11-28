@@ -17,15 +17,15 @@ const SOURCE_PATCHES = [
     // The plugin always passes an explicit env; never fall back to the full
     // Obsidian process environment.
     name: 'sdk: no process.env fallback for CLI env',
-    file: /node_modules\/@github\/copilot-sdk\/dist\/client\.js$/,
-    find: 'const effectiveEnv = connEnv ?? options.env ?? process.env;',
-    replace: 'const effectiveEnv = connEnv ?? options.env ?? {};',
+    file: /node_modules\/@microsoft\/copilot-sdk\/dist\/client\.js$/,
+    find: 'const effectiveEnv = spawnedConnection?.env ?? process.env;',
+    replace: 'const effectiveEnv = spawnedConnection?.env ?? {};',
   },
   {
     // On Windows, .cmd/.bat shims can't be spawned directly (no shell:true in SDK).
     // Redirect through cmd.exe /c so npm-installed wrappers work.
     name: 'sdk: spawn Windows .cmd/.bat shims via cmd.exe',
-    file: /node_modules\/@github\/copilot-sdk\/dist\/client\.js$/,
+    file: /node_modules\/@microsoft\/copilot-sdk\/dist\/client\.js$/,
     find: 'this.cliProcess = spawn(this.resolvedCliPath, args, {',
     replace:
       'const _isWinCmd = process.platform === "win32" && /[.](cmd|bat)$/i.test(this.resolvedCliPath);\n' +
@@ -42,7 +42,7 @@ const patchDependencies = {
 
     build.onStart(() => applied.clear());
 
-    build.onLoad({ filter: /node_modules\/(@github\/copilot-sdk|vscode-jsonrpc)\/.*\.js$/ }, async (args) => {
+    build.onLoad({ filter: /node_modules\/(@microsoft\/copilot-sdk|vscode-jsonrpc)\/.*\.js$/ }, async (args) => {
       const filePath = args.path.replace(/\\/g, '/');
       const patches = SOURCE_PATCHES.filter((patch) => patch.file.test(filePath));
       if (patches.length === 0) return undefined;

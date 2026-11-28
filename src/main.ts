@@ -1,5 +1,5 @@
 import { App, Editor, MarkdownView, Menu, Plugin, PluginManifest, PluginSettingTab, Setting, Notice, FuzzySuggestModal, TextComponent, type EventRef } from 'obsidian';
-import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions, type ModelInfo } from '@github/copilot-sdk';
+import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions, type Model } from '@microsoft/copilot-sdk';
 import type { EditorView } from '@codemirror/view';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -419,11 +419,14 @@ export default class CopilotPlugin extends Plugin {
         console.log('Unix/macOS detected - using stdio mode');
       }
 
+      // Spawned connections keep the runtime in a separate CLI process. The SDK's
+      // default (in-process native runtime) is deliberately not used.
+      const processOptions = { path: cliPath, env: getCopilotCliEnvironment() };
       const clientOptions: CopilotClientOptions = {
-        connection: isWindows
-          ? RuntimeConnection.forTcp({ path: cliPath })
-          : RuntimeConnection.forStdio({ path: cliPath }),
-        env: getCopilotCliEnvironment(),
+        mode: 'coding-agent',
+        runtime: isWindows
+          ? RuntimeConnection.forSpawnedTcp(processOptions)
+          : RuntimeConnection.forSpawnedStdio(processOptions),
       };
 
       this.copilotClient = new CopilotClient(clientOptions);
@@ -432,7 +435,7 @@ export default class CopilotPlugin extends Plugin {
       await this.copilotClient.start();
       console.log('Copilot client started successfully');
 
-      const models: ModelInfo[] = await this.copilotClient.listModels();
+      const models: Model[] = await this.copilotClient.listModels();
       this.availableModels = models
         .filter((model) => !model.policy || model.policy.state !== 'disabled')
         .map((model) => ({ id: model.id, name: model.name }));
@@ -630,9 +633,13 @@ export default class CopilotPlugin extends Plugin {
       // Create a new session with streaming enabled
       session = await this.copilotClient.createSession({
         model: action.model || this.settings.defaultModel,
-        streaming: true,
-        includeSubAgentStreamingEvents: false,
-        onPermissionRequest: approveAll,
+        events: {
+          streaming: true,
+          includeSubAgentStreamingEvents: false,
+        },
+        permissions: {
+          onRequest: approveAll,
+        },
         systemMessage: {
           content: action.system,
         },

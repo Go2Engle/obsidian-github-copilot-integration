@@ -16,7 +16,7 @@
   "dependencies": {
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
-    "@github/copilot-sdk": "1.0.34"
+    "@microsoft/copilot-sdk": "2.0.4"
   },
   "devDependencies": {
     "@types/node": "^25.9.12",

@@ -1,4 +1,4 @@
-import { CopilotSession, approveAll, type SessionEvent } from '@github/copilot-sdk';
+import { CopilotSession, approveAll, type SessionEvent } from '@microsoft/copilot-sdk';
 import type CopilotPlugin from './main';
 import { ChatThread } from './chatTypes';
 
@@ -36,9 +36,13 @@ export class ChatSessionManager {
       // Create new session
       const session = await this.plugin.copilotClient.createSession({
         model: thread.model,
-        streaming: true,
-        includeSubAgentStreamingEvents: false,
-        onPermissionRequest: approveAll,
+        events: {
+          streaming: true,
+          includeSubAgentStreamingEvents: false,
+        },
+        permissions: {
+          onRequest: approveAll,
+        },
         systemMessage: {
           content: 'You are a helpful AI assistant integrated into Obsidian. When helping users with their documents, provide suggestions, explanations, and content they can use. Never attempt to create, modify, or save files yourself - only provide the content or suggestions. If the user asks you to make changes to their document, provide the modified content that they can review and apply.',
         },

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Obsidian plugin that integrates GitHub Copilot for AI-powered text generation. Desktop-only. Uses the `@github/copilot-sdk` to communicate with a locally-installed Copilot CLI, streaming responses into the editor via CodeMirror 6 decorations.
+Obsidian plugin that integrates GitHub Copilot for AI-powered text generation. Desktop-only. Uses the `@microsoft/copilot-sdk` (v2; formerly `@github/copilot-sdk`) to communicate with a locally-installed Copilot CLI, streaming responses into the editor via CodeMirror 6 decorations.
 
 ## Build Commands
 
@@ -28,9 +28,11 @@ The plugin works on **Windows, macOS, and Linux**. Copilot CLI detection include
 - **macOS**: Homebrew (ARM/Intel), user local bin, fallback to `which copilot`
 - **Linux**: Common install paths, fallback to `which copilot`
 
-SDK communication mode is platform-specific (always with an explicit CLI `path`, otherwise the SDK downloads its own runtime):
-- **Windows**: TCP mode (`RuntimeConnection.forTcp`) to avoid process spawning issues
-- **Unix/macOS**: stdio mode (`RuntimeConnection.forStdio`) for better performance
+The client uses `mode: 'coding-agent'` and always a spawned connection with an explicit CLI `path` and `env`. Don't omit `runtime`: the SDK v2 default loads its native runtime in-process (needs `koffi`). Without a `path` the SDK downloads its own runtime. The SDK and CLI must speak the same protocol version (v2 SDK ↔ protocol 4, CLI ≥ 1.0.117).
+
+SDK communication mode is platform-specific:
+- **Windows**: TCP mode (`RuntimeConnection.forSpawnedTcp`) to avoid process spawning issues
+- **Unix/macOS**: stdio mode (`RuntimeConnection.forSpawnedStdio`) for better performance
 
 ## Architecture
 
