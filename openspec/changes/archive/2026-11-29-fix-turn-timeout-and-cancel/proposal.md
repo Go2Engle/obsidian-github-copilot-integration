@@ -12,8 +12,8 @@ They have to be fixed together: today the 60-second limit is the only thing that
 ## What Changes
 
 - A turn has no fixed total time limit. It ends when the reply completes, when the user cancels, when the CLI reports an error, or when the CLI has sent nothing for 5 minutes (inactivity limit).
-- Cancel (Escape in the chat input, Escape during an editor action) stops the turn on the CLI and waits for the CLI to confirm. If the CLI does not confirm within 10 seconds, the plugin drops that session, and the next chat message starts a new one.
-- In chat, Send stays disabled until the previous turn has fully ended. Output from an earlier turn never appears in a later message. A cancelled or failed message keeps the text received so far and shows that it was cancelled or what went wrong.
+- Cancel (the Stop button or Escape in the chat input, Escape during an editor action) stops the turn on the CLI and waits for the CLI to confirm. If the CLI does not confirm within 10 seconds, the plugin drops that session, and the next chat message starts a new one.
+- In chat, the Send button turns into a Stop button while a turn runs, so cancelling is visible; after a cancel it stays disabled until the turn has fully ended, then reads Send again. A new message cannot be sent before that. Output from an earlier turn never appears in a later message. A cancelled or failed message keeps the text received so far and shows that it was cancelled or what went wrong.
 - An editor action or inline edit that fails, times out or is cancelled inserts nothing and offers no diff.
 - Both chat and editor actions run turns the same way, through one shared piece of code.
 

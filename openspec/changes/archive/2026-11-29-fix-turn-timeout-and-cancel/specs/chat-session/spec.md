@@ -27,13 +27,35 @@ When the CLI has sent no event for a running turn for 5 minutes, the plugin SHAL
 - **THEN** the turn is not stopped
 
 ### Requirement: Cancel stops the chat turn on the CLI
-When the user cancels a running chat turn, the plugin SHALL stop the turn on the CLI, keep the text received so far, mark the message as cancelled, and add no further text to it.
+When the user cancels a running chat turn, with the Stop button or with Escape in the chat input, the plugin SHALL stop the turn on the CLI, keep the text received so far, mark the message as cancelled, and add no further text to it.
+
+#### Scenario: Cancel with the Stop button
+- **GIVEN** a reply is streaming
+- **WHEN** the user clicks Stop
+- **THEN** the CLI is told to stop the turn
+- **AND** the message keeps the text received so far, is marked as cancelled, and does not grow afterwards
 
 #### Scenario: Cancel with Escape
 - **GIVEN** a reply is streaming
 - **WHEN** the user presses Escape in the chat input
 - **THEN** the CLI is told to stop the turn
 - **AND** the message keeps the text received so far, is marked as cancelled, and does not grow afterwards
+
+### Requirement: The chat shows a Stop button while a turn runs
+While a chat turn runs, the button next to the chat input SHALL read Stop instead of Send and cancel the turn when clicked. After a cancel it SHALL stay disabled until the turn has ended, and then read Send again.
+
+#### Scenario: Stop replaces Send during a turn
+- **WHEN** the user sends a message
+- **THEN** the button reads Stop and can be clicked until the turn ends
+
+#### Scenario: Stop while the cancel is being confirmed
+- **GIVEN** the user clicked Stop or pressed Escape
+- **WHEN** the CLI has not yet confirmed the cancel
+- **THEN** the button is disabled
+
+#### Scenario: Send is back after the turn
+- **WHEN** a turn completes, fails or is cancelled
+- **THEN** the button reads Send and is enabled
 
 ### Requirement: Chat turns do not overlap
 The plugin SHALL NOT start a new turn in a conversation until the previous turn has ended, including a cancelled turn that the CLI has not yet confirmed. Output of a turn SHALL appear only in that turn's message.

@@ -31,6 +31,8 @@ States and transitions:
 2. **Ending.** Entered on cancel (`signal` aborted), on inactivity, or on `session.error`. From here on, deltas are ignored. On cancel and inactivity, call `session.abort()` (errors are caught; the confirm timer still runs). In every case, wait for `session.idle` or the confirm timer, whichever comes first. The outcome is `cancelled`, `inactive` or `failed`, and `cancelConfirmed` says whether `session.idle` arrived.
 3. **Done.** Unsubscribe and clear both timers in `finally`.
 
+A completed turn returns the streamed text; if no deltas arrived (a session without streaming), it falls back to the content of the last `assistant.message`.
+
 Why not `sendAndWait` with a large timeout: it cannot be cancelled, keeps its own subscription, and would still need a separate inactivity check. `send` plus our own wait gives one place for all four endings.
 
 Why a 5-minute inactivity limit rather than a total limit: long replies keep sending events, so they are never cut off, while a hung CLI still ends. 5 minutes covers slow models that think silently before answering. Not a setting (proposal, out of scope).
@@ -39,8 +41,8 @@ Why wait for `session.idle` after an error: a turn is only over for the CLI when
 
 ### Chat changes
 
-- `ChatSessionManager.sendMessage(thread, prompt, onDelta, signal)` calls `runTurn` and returns its result. Remove `handlerRegistered`, `_currentDeltaHandler` and `activeMessageId`. If `cancelConfirmed` is false, call `destroySession(thread.id)` so the next message creates a new session (spec: a cancel the CLI does not confirm drops the session).
-- `CopilotChatView`: keep the controller in a local for the turn. Send and the model select stay disabled until `sendMessage` returns. `handleAbort` only aborts; it no longer clears the controller or re-enables Send. The `finally` block clears `this.abortController` only if it is still this turn's controller.
+- `ChatSessionManager.sendMessage(thread, prompt, onDelta, signal)` calls `runTurn` and returns its result. Remove `handlerRegistered`, `_currentDeltaHandler` and `activeMessageId`. If `cancelConfirmed` is false, remove the thread's session from the map at once and disconnect it in the background, so the next message creates a new session (spec: a cancel the CLI does not confirm drops the session). The disconnect is not awaited because a CLI that did not confirm the cancel may not answer it either; `executeAction` disconnects its session in the background for the same reason.
+- `CopilotChatView`: keep the controller in a local for the turn. While the turn runs, the Send button becomes a Stop button (label "Stop", the `mod-cta` accent removed, enabled) and its click handler calls `handleAbort` instead of `handleSendMessage`; the click handler decides by whether a turn is running, so there is still one button and one listener. After an abort the button is disabled until `sendMessage` returns, then it reads Send again. Enter does nothing while a turn runs. The model select stays disabled for the whole turn. `handleAbort` only aborts; it no longer clears the controller or re-enables Send. The `finally` block clears `this.abortController` only if it is still this turn's controller.
 - Final message text per status: `completed` → the reply; `cancelled` → received text plus a `_Cancelled_` line; `failed` / `inactive` → received text plus `_Error: …_`. In every case `streaming` is set to false before saving, so a reload shows a normal message.
 - Disabling the model select during a turn avoids destroying a session in the middle of a turn (`src/chatView.ts:160-166`).
 
