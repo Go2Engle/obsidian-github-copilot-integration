@@ -1,5 +1,5 @@
 import { App, Editor, MarkdownView, Menu, Plugin, PluginManifest, PluginSettingTab, Setting, Notice, FuzzySuggestModal, TextComponent, type EventRef } from 'obsidian';
-import { CopilotClient, CopilotSession, approveAll, type CopilotClientOptions, type ModelInfo } from '@github/copilot-sdk';
+import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions, type ModelInfo } from '@github/copilot-sdk';
 import type { EditorView } from '@codemirror/view';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -23,10 +23,6 @@ interface EditorWithCm extends Editor {
   cm?: EditorView;
 }
 
-type DisconnectableSession = CopilotSession & {
-  disconnect?: () => Promise<void>;
-};
-
 type WorkspaceWithEditorMenu = {
   on(
     name: 'editor-menu',
@@ -35,13 +31,7 @@ type WorkspaceWithEditorMenu = {
 };
 
 async function disconnectSession(session: CopilotSession): Promise<void> {
-  const disconnectableSession = session as DisconnectableSession;
-  if (typeof disconnectableSession.disconnect === 'function') {
-    await disconnectableSession.disconnect();
-    return;
-  }
-
-  await (session as unknown as { destroy: () => Promise<void> }).destroy();
+  await session.disconnect();
 }
 
 async function getCopilotCliPath(): Promise<string | null> {
@@ -420,20 +410,21 @@ export default class CopilotPlugin extends Plugin {
 
       console.log('Initializing Copilot SDK client with path:', cliPath);
 
+      // Always pass an explicit path: without one the SDK would download and
+      // run its own bundled runtime instead of the detected CLI.
       const isWindows = process.platform === 'win32';
-      const clientOptions: CopilotClientOptions = {
-        cliPath,
-        autoStart: true,
-        env: getCopilotCliEnvironment(),
-      };
-
       if (isWindows) {
         console.log('Windows detected - using TCP mode');
-        clientOptions.useStdio = false;
       } else {
         console.log('Unix/macOS detected - using stdio mode');
-        clientOptions.useStdio = true;
       }
+
+      const clientOptions: CopilotClientOptions = {
+        connection: isWindows
+          ? RuntimeConnection.forTcp({ path: cliPath })
+          : RuntimeConnection.forStdio({ path: cliPath }),
+        env: getCopilotCliEnvironment(),
+      };
 
       this.copilotClient = new CopilotClient(clientOptions);
 

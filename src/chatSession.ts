@@ -6,20 +6,6 @@ import { ChatThread } from './chatTypes';
 
 type AssistantMessageDeltaEvent = Extract<SessionEvent, { type: 'assistant.message_delta' }>;
 
-type DisconnectableSession = CopilotSession & {
-  disconnect?: () => Promise<void>;
-};
-
-async function disconnectSession(session: CopilotSession): Promise<void> {
-  const disconnectableSession = session as DisconnectableSession;
-  if (typeof disconnectableSession.disconnect === 'function') {
-    await disconnectableSession.disconnect();
-    return;
-  }
-
-  await (session as unknown as { destroy: () => Promise<void> }).destroy();
-}
-
 export class ChatSessionManager {
   private plugin: CopilotPlugin;
   private activeSessions: Map<string, CopilotSession>;
@@ -111,11 +97,13 @@ export class ChatSessionManager {
     const session = this.activeSessions.get(threadId);
     if (session) {
       try {
-        await disconnectSession(session);
+        await session.disconnect();
       } catch (error) {
         console.error('Error destroying session:', error);
       }
       this.activeSessions.delete(threadId);
+      // A new session for this thread needs its own delta handler.
+      this.handlerRegistered.delete(threadId);
     }
   }
 

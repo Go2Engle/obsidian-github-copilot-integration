@@ -15,7 +15,9 @@ npm run build:release    # Production build only (used by CI)
 npm run dev              # Watch mode with auto-copy to vault
 ```
 
-Build uses esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018 target). External deps not bundled: `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view`.
+Build uses esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018 target). External deps not bundled: `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view` (provided by Obsidian), and `koffi` (native FFI module used only by the SDK's experimental in-process transport, which the plugin doesn't use).
+
+`build.js` also applies source patches to the bundled SDK and `vscode-jsonrpc` (no `process.env` fallback for the CLI environment, no `XDG_RUNTIME_DIR` read, Windows `.cmd`/`.bat` shims spawned via `cmd.exe /c`). The build fails if any patch stops matching, so check them after every SDK update.
 
 No test suite exists (`npm test` is a no-op stub).
 
@@ -26,9 +28,9 @@ The plugin works on **Windows, macOS, and Linux**. Copilot CLI detection include
 - **macOS**: Homebrew (ARM/Intel), user local bin, fallback to `which copilot`
 - **Linux**: Common install paths, fallback to `which copilot`
 
-SDK communication mode is platform-specific:
-- **Windows**: TCP mode (`useStdio: false`) to avoid process spawning issues
-- **Unix/macOS**: stdio mode (`useStdio: true`) for better performance
+SDK communication mode is platform-specific (always with an explicit CLI `path`, otherwise the SDK downloads its own runtime):
+- **Windows**: TCP mode (`RuntimeConnection.forTcp`) to avoid process spawning issues
+- **Unix/macOS**: stdio mode (`RuntimeConnection.forStdio`) for better performance
 
 ## Architecture
 
