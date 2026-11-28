@@ -10,10 +10,10 @@ The plugin writes diagnostic logs to a file with a configurable path and level (
 
 ## Decision
 
-- **Default path:** outside the vault, in the OS log folder, one file per vault:
-  - macOS: `~/Library/Logs/<plugin-id>/<vault-name>.log`
-  - Windows: `%LOCALAPPDATA%\<plugin-id>\logs\<vault-name>.log`
-  - Linux: `$XDG_STATE_HOME/<plugin-id>/logs/<vault-name>.log` (default `~/.local/state/...`)
+- **Default path:** outside the vault, in the OS log folder, one file per vault. The folder is named after the plugin `id` in `manifest.json` (`copilot-agents`):
+  - macOS: `~/Library/Logs/copilot-agents/<vault-name>.log`
+  - Windows: `%LOCALAPPDATA%\copilot-agents\logs\<vault-name>.log`
+  - Linux: `$XDG_STATE_HOME/copilot-agents/logs/<vault-name>.log` (default `~/.local/state/copilot-agents/logs/<vault-name>.log`)
   The vault name is sanitised for the file system. The user can override the path in settings.
 - **Rotation:** rotate when the file reaches 5 MB and keep 3 old files (`.1` to `.3`).
 - **CLI level:** the plugin passes its level to the CLI via `observability.logLevel` (error → error, warn → warning, info → info, debug → debug).
