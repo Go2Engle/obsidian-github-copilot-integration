@@ -227,3 +227,35 @@ test('chat sessions deny tools and run in the plugin-owned working directory', a
   assert.equal(createdWith[0].permissions.onRequest, sessionPolicy.denyAllTools);
   assert.equal(createdWith[0].workingDirectory, '/state/copilot-agents/workspace');
 });
+
+test('editor-action sessions deny tools and run in the plugin-owned working directory', async () => {
+  const createdWith = [];
+  const tracker = mocks['./requestPositionTracker'];
+  Object.assign(tracker, {
+    trackSelectionRange: () => null,
+    getTrackedRange: () => null,
+    releaseTrackedRange: () => {},
+  });
+  const { plugin } = createPlugin();
+  plugin.workspaceDirectory = '/state/copilot-agents/workspace';
+  plugin.abortControllers = [];
+  plugin.settings.defaultModel = 'auto';
+  plugin.app.workspace.updateOptions = () => {};
+  plugin.copilotClient = {
+    createSession: async (config) => {
+      createdWith.push(config);
+      return { on: () => () => {}, sendAndWait: async () => undefined, disconnect: async () => {} };
+    },
+  };
+  const editor = {
+    getSelection: () => 'some text',
+    getCursor: () => ({ line: 0, ch: 0 }),
+    posToOffset: () => 0,
+    replaceRange: () => { throw new Error('nothing should be inserted'); },
+    cm: { plugin: () => undefined },
+  };
+  await plugin.executeAction(editor, { name: 'Generate code', icon: '', system: 'sys', prompt: 'p', replaceSelection: false });
+  assert.equal(createdWith.length, 1);
+  assert.equal(createdWith[0].permissions.onRequest, sessionPolicy.denyAllTools);
+  assert.equal(createdWith[0].workingDirectory, '/state/copilot-agents/workspace');
+});
