@@ -16,3 +16,4 @@ Decisions that span more than one capability or constrain future changes. Per-ch
 | [0007](0007-sign-in-via-copilot-cli-login.md) | Sign in through the Copilot CLI's login | Accepted |
 | [0008](0008-log-location-rotation-and-cli-level.md) | Log outside the vault, rotate by size, CLI follows the plugin level | Accepted |
 | [0009](0009-deny-tools-and-own-working-directory.md) | Deny all tool requests until approval exists, and run sessions in a plugin-owned directory | Accepted |
+| [0010](0010-use-the-users-copilot-cli-configuration.md) | Use the user's Copilot CLI configuration, no isolation | Accepted |
