@@ -4,7 +4,7 @@
   "description": "GitHub Copilot Integration for Obsidian",
   "main": "main.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/",
     "build": "node build.js && bash ./copy-to-obsidian.sh",
     "build:release": "node build.js --production",
     "dev": "npm run build && node ./watch-and-copy.js"

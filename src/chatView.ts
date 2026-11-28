@@ -167,7 +167,7 @@ export class CopilotChatView extends ItemView {
     });
   }
 
-  private populateModelSelect(): void {
+  populateModelSelect(): void {
     if (!this.modelSelect) return;
     this.modelSelect.empty();
     for (const model of this.plugin.availableModels) {
@@ -190,11 +190,23 @@ export class CopilotChatView extends ItemView {
       this.modelSelect.value = preferred;
     } else if (this.modelSelect.options.length > 0) {
       this.modelSelect.value = this.modelSelect.options[0].value;
-      // Update thread to reflect actual model being used
-      if (currentThread) {
+      // Update thread to reflect actual model being used. Its open session was
+      // created with the old model, so close it like a manual model change does.
+      if (currentThread && currentThread.model !== this.modelSelect.value) {
         currentThread.model = this.modelSelect.value;
+        void this.sessionManager.destroySession(currentThread.id);
+        void this.saveSettings();
       }
     }
+  }
+
+  /**
+   * Abort any in-flight request and close all Copilot sessions, e.g. before
+   * the plugin replaces its Copilot client.
+   */
+  async resetSessions(): Promise<void> {
+    this.handleAbort();
+    await this.sessionManager.destroyAllSessions();
   }
 
   private updateContextIndicator(container: HTMLElement): void {

@@ -60,6 +60,10 @@ GitHub Copilot Integration is an Obsidian plugin that integrates GitHub Copilot 
 5. **New Conversation**: Click the "+" button in the chat toolbar to start a fresh conversation.
 6. **Abort Streaming**: Press Escape to stop an in-progress response.
 
+If the model catalog fails to load, check your network connection and use **Retry**
+under **Model catalog** in the plugin settings. The chat model selector updates
+when the catalog loads.
+
 ### Using Inline Edit
 
 1. **Select Text**: Highlight the text you want to edit (or place your cursor where you want new content).

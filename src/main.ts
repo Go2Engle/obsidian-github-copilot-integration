@@ -1,5 +1,5 @@
 import { App, Editor, MarkdownView, Menu, Plugin, PluginManifest, PluginSettingTab, Setting, Notice, FuzzySuggestModal, TextComponent, type EventRef } from 'obsidian';
-import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions, type Model } from '@microsoft/copilot-sdk';
+import { CopilotClient, CopilotSession, RuntimeConnection, approveAll, type CopilotClientOptions } from '@microsoft/copilot-sdk';
 import type { EditorView } from '@codemirror/view';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -390,9 +390,13 @@ export default class CopilotPlugin extends Plugin {
   async initializeCopilotClient(): Promise<void> {
     // Stop and discard any existing client before (re-)connecting
     if (this.copilotClient) {
+      // Chat sessions are bound to the old client; close them while it is still running.
+      await Promise.all(this.getChatViews().map((view) => view.resetSessions()));
       try { await this.copilotClient.stop(); } catch { /* ignore */ }
       this.copilotClient = null;
     }
+    this.availableModels = [];
+    this.updateChatModelSelectors();
 
     try {
       console.log('Attempting to locate GitHub Copilot CLI...');
@@ -434,17 +438,53 @@ export default class CopilotPlugin extends Plugin {
       console.log('Starting Copilot client...');
       await this.copilotClient.start();
       console.log('Copilot client started successfully');
-
-      const models: Model[] = await this.copilotClient.listModels();
-      this.availableModels = models
-        .filter((model) => !model.policy || model.policy.state !== 'disabled')
-        .map((model) => ({ id: model.id, name: model.name }));
-      console.log('Successfully fetched models:', this.availableModels.length);
-      new Notice('GitHub Copilot initialized successfully');
     } catch (error) {
       console.error('Failed to initialize Copilot SDK client:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       new Notice(`Copilot failed to initialize: ${errorMessage}`, 8000);
+      return;
+    }
+
+    try {
+      await this.fetchModels();
+      new Notice('GitHub Copilot initialized successfully');
+    } catch (error) {
+      console.error('Failed to fetch available models:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      new Notice(`Copilot could not load models: ${errorMessage}. Retry in plugin settings.`, 8000);
+    }
+  }
+
+  async fetchModels(): Promise<void> {
+    const client = this.copilotClient;
+    if (!client) {
+      throw new Error('Copilot client is not connected');
+    }
+    const models = await client.listModels();
+    if (client !== this.copilotClient) {
+      throw new Error('Copilot connection changed while loading models');
+    }
+    const availableModels = models
+      .filter((model) => !model.policy || model.policy.state !== 'disabled')
+      .map((model) => ({ id: model.id, name: model.name }));
+    if (availableModels.length === 0) {
+      throw new Error('No available models were returned');
+    }
+    this.availableModels = availableModels;
+    console.log('Successfully fetched models:', this.availableModels.length);
+    this.updateChatModelSelectors();
+  }
+
+  private getChatViews(): CopilotChatView[] {
+    return this.app.workspace
+      .getLeavesOfType(VIEW_TYPE_COPILOT_CHAT)
+      .map((leaf) => leaf.view)
+      .filter((view): view is CopilotChatView => view instanceof CopilotChatView);
+  }
+
+  private updateChatModelSelectors(): void {
+    for (const view of this.getChatViews()) {
+      view.populateModelSelect();
     }
   }
 
@@ -761,22 +801,21 @@ export default class CopilotPlugin extends Plugin {
 
 class CopilotSettingTab extends PluginSettingTab {
   plugin: CopilotPlugin;
-  private availableModels: { id: string; name: string }[] = [];
 
   constructor(app: App, plugin: CopilotPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
 
-  private async fetchModels(): Promise<void> {
-    if (!this.plugin.copilotClient) return;
+  private async fetchModels(): Promise<boolean> {
     try {
-      const models = await this.plugin.copilotClient.listModels();
-      this.availableModels = models
-        .filter((m) => !m.policy || m.policy.state !== 'disabled')
-        .map((m) => ({ id: m.id, name: m.name }));
+      await this.plugin.fetchModels();
+      return true;
     } catch (e) {
       console.error('Failed to fetch available models:', e);
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      new Notice(`Copilot could not load models: ${message}`, 8000);
+      return false;
     }
   }
 
@@ -790,11 +829,11 @@ class CopilotSettingTab extends PluginSettingTab {
       if (includeDefault) {
         dropdown.addOption('', 'Use default model');
       }
-      for (const model of this.availableModels) {
+      for (const model of this.plugin.availableModels) {
         dropdown.addOption(model.id, model.name);
       }
       // Preserve current value even if not in the fetched list
-      if (currentValue && !this.availableModels.some((m) => m.id === currentValue)) {
+      if (currentValue && !this.plugin.availableModels.some((m) => m.id === currentValue)) {
         dropdown.addOption(currentValue, currentValue);
       }
       dropdown.setValue(currentValue);
@@ -807,9 +846,9 @@ class CopilotSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     // Fetch models asynchronously, then re-render to populate dropdowns
-    if (this.availableModels.length === 0) {
-      void this.fetchModels().then(() => {
-        if (this.availableModels.length > 0) this.display();
+    if (this.plugin.availableModels.length === 0 && this.plugin.copilotClient) {
+      void this.fetchModels().then((success) => {
+        if (success && this.plugin.availableModels.length > 0) this.display();
       });
     }
 
@@ -891,11 +930,21 @@ class CopilotSettingTab extends PluginSettingTab {
           .setCta()
           .onClick(async () => {
             await this.plugin.initializeCopilotClient();
+            this.display();
           })
       );
     reconnectSetting.settingEl.style.display = this.plugin.settings.cliPathOverride ? '' : 'none';
 
     // ── Default model ───────────────────────────────────────────────────────────
+
+    new Setting(containerEl)
+      .setName('Model catalog')
+      .setDesc('Retry loading available models after a connection or network failure.')
+      .addButton((btn) =>
+        btn.setButtonText('Retry').onClick(async () => {
+          if (await this.fetchModels()) this.display();
+        })
+      );
 
     // Default model setting
     const defaultModelSetting = new Setting(containerEl)

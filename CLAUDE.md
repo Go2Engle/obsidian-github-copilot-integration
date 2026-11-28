@@ -19,7 +19,7 @@ Build uses esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJ
 
 `build.js` also applies source patches to the bundled SDK and `vscode-jsonrpc` (no `process.env` fallback for the CLI environment, no `XDG_RUNTIME_DIR` read, Windows `.cmd`/`.bat` shims spawned via `cmd.exe /c`). The build fails if any patch stops matching, so check them after every SDK update.
 
-No test suite exists (`npm test` is a no-op stub).
+Tests: `npm test` runs `node --test tests/` (also in CI before the release build). Tests transpile `src/*.ts` with TypeScript and replace imports with stubs (`obsidian`, the SDK, local modules); a new local import in `main.ts` or `chatView.ts` needs a stub in the test file.
 
 ## Platform Support
 
