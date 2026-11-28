@@ -1,79 +1,52 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+Guidance for AI coding agents (GitHub Copilot, Claude Code, Codex, …) working in this repository. Keep this file short: it is loaded on every task. Architecture details live in `docs/architecture.md`.
 
-## Project Overview
+## Project
 
-Obsidian plugin that integrates GitHub Copilot for AI-powered text generation. Desktop-only. Uses the `@github/copilot-sdk` to communicate with a locally-installed Copilot CLI, streaming responses into the editor via CodeMirror 6 decorations.
+Obsidian desktop plugin that runs GitHub Copilot inside the vault. It talks to a locally installed Copilot CLI through `@microsoft/copilot-sdk` (v2; formerly `@github/copilot-sdk`). Desktop only; must work on Windows, macOS and Linux.
 
-## Build Commands
+## Where things are
+
+| Document | Answers |
+|---|---|
+| `docs/product-spec.md` | Where the product is going: goals, capabilities, build order |
+| `docs/architecture.md` | How the code is built today |
+| `docs/adr/` | Why: decisions that span capabilities or constrain future changes |
+| `openspec/specs/` | What the plugin does, one spec per capability |
+| `openspec/config.yaml` | Rules for OpenSpec artifacts |
+
+## Commands
 
 ```bash
 npm install              # Install dependencies
-npm run build            # Build + copy to local Obsidian vault (requires copy-to-obsidian.sh)
+npm test                 # node --test tests/ (also runs in CI)
+npm run build            # Build + copy to the local dev vault (needs copy-to-obsidian.sh)
 npm run build:release    # Production build only (used by CI)
-npm run dev              # Watch mode with auto-copy to vault
+npm run dev              # Watch mode with auto-copy to the vault
 ```
 
-Build uses esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018 target). External deps not bundled: `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view`.
+Local setup: copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and set the vault path. Use a dedicated dev vault.
 
-No test suite exists (`npm test` is a no-op stub).
+## Pitfalls
 
-## Platform Support
+- **SDK patches:** `build.js` patches the bundled SDK and `vscode-jsonrpc` (no `process.env` fallback for the CLI environment, no `XDG_RUNTIME_DIR` read, Windows `.cmd`/`.bat` shims via `cmd.exe /c`). The build fails if a patch stops matching; re-check them after every SDK update.
+- **SDK ↔ CLI versions:** v2 SDK speaks protocol 4 and needs CLI ≥ 1.0.117. Always use a spawned connection with an explicit CLI `path` and `env` and `mode: 'coding-agent'`. Never omit `runtime`: the v2 default loads a native in-process runtime (needs `koffi`); without a `path` the SDK downloads its own runtime.
+- **Transport per OS:** Windows uses TCP (`RuntimeConnection.forSpawnedTcp`), macOS/Linux use stdio (`RuntimeConnection.forSpawnedStdio`).
+- **Externals:** `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view` (provided by Obsidian) and `koffi` (unused in-process transport) are not bundled.
+- **Tests:** tests transpile `src/*.ts` with TypeScript and replace imports with stubs. A new local import in `main.ts` or `chatView.ts` needs a stub in the test file.
 
-The plugin works on **Windows, macOS, and Linux**. Copilot CLI detection includes:
-- **Windows**: winget (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.Copilot_*`), npm global, fallback to `where copilot`
-- **macOS**: Homebrew (ARM/Intel), user local bin, fallback to `which copilot`
-- **Linux**: Common install paths, fallback to `which copilot`
+## Workflow (OpenSpec)
 
-SDK communication mode is platform-specific:
-- **Windows**: TCP mode (`useStdio: false`) to avoid process spawning issues
-- **Unix/macOS**: stdio mode (`useStdio: true`) for better performance
+- Plan and build changes with OpenSpec; use the skills (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, `openspec-explore`) rather than editing specs ad hoc.
+- Specs live in `openspec/specs/<capability>/spec.md`, named exactly as in the product spec.
+- A decision in a change's `design.md` that affects more than one capability or constrains future changes becomes an ADR in `docs/adr/`; `design.md` links to it.
+- When a change alters structure, update `docs/architecture.md` in the same change.
 
-## Architecture
+## Releases
 
-### Source Files
+GitHub Actions (`.github/workflows/main.yml`) runs on pushes to `main` or `release/**` that change `package.json` or `manifest.json`. It reads the version from `manifest.json`, builds, tags and uploads `dist/main.js`, `manifest.json`, `styles.css`.
 
-- **`src/main.ts`** — Plugin entry point. Contains `CopilotPlugin` class (extends Obsidian `Plugin`), settings tab, action modal, and the core `executeAction()` streaming logic. Manages Copilot CLI detection, SDK client lifecycle, session creation, and text insertion. Also registers the inline edit command and right-click "Send to Copilot Chat" context menu.
-- **`src/inlineEditPopup.ts`** — Floating inline edit popup UI. Positioned above the selection using `EditorView.coordsAtPos()`. Contains a text input, submit button, and append/replace mode toggle. Keyboard: Enter submits, Escape dismisses.
-- **`src/chatView.ts`** — Sidebar chat panel (`ItemView`). Manages chat threads, message rendering (via `MarkdownRenderer`), streaming responses, and selection context chips. `setContextAndFocus()` accepts text from the right-click menu and shows a dismissible context chip above the input.
-- **`src/chatSession.ts`** — Manages `CopilotSession` instances for chat threads. Uses a delegation pattern for `assistant.message_delta` handlers to avoid stacking on reused sessions.
-- **`src/chatTypes.ts`** — Type definitions and constants for the chat system (`ChatMessage`, `ChatThread`, `CopilotChatSettings`).
-- **`src/spinnerPlugin.ts`** — CM6 ViewPlugin that renders animated spinner and streaming text preview as editor decorations. `LoaderWidget` (braille spinner) and `ContentWidget` (streamed text) are Decoration widgets.
-- **`src/requestPositionTracker.ts`** — CM6 StateField that tracks cursor/selection ranges through document changes. Uses StateEffects to register, query, and release tracked ranges so insertions land at the correct position even as the document mutates during streaming.
-- **`src/export.js`** — CommonJS wrapper exporting the plugin class.
-
-### Data Flow
-
-1. User triggers action (command palette or direct command) → `executeAction()`
-2. Copilot session created with system prompt + user selection/context
-3. SDK streams `assistant.message_delta` events → text chunks accumulated
-4. `spinnerPlugin.processText()` updates CM6 decorations for live preview
-5. On completion (or Escape abort), final text inserted as single undo step
-6. Session destroyed, decorations cleared
-
-### Key Patterns
-
-- **Streaming preview**: Text is shown via CM6 decorations (non-destructive) during streaming, then committed as an actual editor transaction on completion.
-- **Position tracking**: `requestPositionTracker` maps selection ranges through concurrent document changes so the final insertion targets the correct location.
-- **Abort handling**: AbortController + Escape keydown listener. All in-flight requests tracked in array for cleanup on plugin unload.
-- **Action system**: Actions are `{name, icon, system, prompt, replaceSelection}` objects. Eight defaults provided; users can add custom actions in settings. Each action registers as both a palette item and a standalone Obsidian command.
-- **Inline edit**: Floating popup (`InlineEditPopup`) triggered by command, positioned above the selection. User types instructions, chooses append/replace mode, and the result streams via `executeAction()`. Reuses the full streaming/decoration infrastructure.
-- **Chat context injection**: Right-click "Send to Copilot Chat" stores selected text as `pendingSelectionContext`, shown as a dismissible chip. The context is injected into the prompt via `buildPromptWithContext()` when the user sends their message.
-- **Session event delegation**: Chat sessions register a single `assistant.message_delta` handler that delegates to a replaceable `_currentDeltaHandler`, preventing handler stacking on reused sessions.
-
-## Release Process
-
-GitHub Actions workflow (`.github/workflows/main.yml`): push a git tag → builds with `npm run build:release` → creates draft release with `dist/main.js`, `manifest.json`, `styles.css`.
-
-## Local Development Setup
-
-Copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and edit the vault path. This script copies build artifacts into your Obsidian plugins folder. Then use `npm run dev` for watch mode.
-
-## Spec-Driven Workflow (OpenSpec)
-
-Changes are planned and built with OpenSpec. Product goals, the capability list and the build order are in `docs/product-spec.md`; project rules for artifacts are in `openspec/config.yaml`.
-
-- Specs live in `openspec/specs/<capability>/spec.md`, one per capability, named as in the product spec.
-- Work happens in changes under `openspec/changes/<change>/` (proposal, specs, design, tasks) and is archived when done.
-- Use the OpenSpec skills (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, `openspec-explore`) rather than editing specs ad hoc.
+- Final releases (`1.5.0`): from `main` only, as a draft to review and publish.
+- Release candidates (`1.5.0-rc.N`, `-dev.N`): from a `release/x.y` branch, published as a GitHub pre-release for BRAT testers. The workflow fails if a pre-release version reaches `main`.
+- Bump `manifest.json` and `package.json` together; a new RC number for every build. Do not bump versions inside OpenSpec changes.

@@ -41,10 +41,12 @@ rules:
   design:
     - Keep Obsidian, the SDK and Smart Connections behind interfaces so domain logic is testable without them
     - Call out platform differences (Windows TCP vs stdio, CLI discovery paths)
+    - A decision that affects more than one capability or constrains future changes becomes an ADR in docs/adr/ (copy docs/adr/template.md, next number); design.md links to it instead of repeating it
+    - Check existing ADRs in docs/adr/ and do not contradict an accepted ADR; supersede it with a new ADR instead
   tasks:
     - Every task group ends with npm test and npm run build:release passing
     - Tests use the existing node:test harness in tests/; each new requirement gets at least one test where it can be tested without Obsidian
-    - Add a task to update CLAUDE.md and AGENTS.md when the architecture changes
+    - Add a task to update docs/architecture.md when the change alters structure, and AGENTS.md when commands, pitfalls or workflow change
     - Do not bump versions in manifest.json or package.json; releases are separate
 
 operations:

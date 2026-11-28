@@ -1,0 +1,50 @@
+# Architecture
+
+How the plugin is built today. Where it is going is in `product-spec.md`; why it is built this way is in `adr/`. Update this file in the same change that alters the structure.
+
+## Runtime model
+
+The plugin runs inside Obsidian's renderer process. It does not call Copilot directly: `@microsoft/copilot-sdk` spawns the locally installed Copilot CLI as a separate process and talks to it over JSON-RPC (stdio on macOS/Linux, TCP on Windows). The CLI runs the agent loop, model calls and tools. See ADR 0002.
+
+Copilot CLI discovery:
+
+- **Windows:** npm global (`%APPDATA%\npm`), winget links (`%LOCALAPPDATA%\Microsoft\WinGet\Links`), scoop shims (`%USERPROFILE%\scoop\shims`), then the user and machine `PATH` from the registry via PowerShell (Obsidian's own `PATH` is often restricted), then `where copilot`
+- **macOS/Linux:** `/opt/homebrew/bin/copilot`, `/usr/local/bin/copilot`, then `which copilot`
+- A path set in the settings (CLI path override) takes precedence over discovery
+
+## Source files
+
+- **`src/main.ts`** — Plugin entry point. `CopilotPlugin` (extends Obsidian `Plugin`), settings tab (including the model catalog), action modal and the core `executeAction()` streaming logic. Manages CLI detection, SDK client lifecycle, session creation and text insertion. Registers the inline edit command and the "Send to Copilot Chat" context menu.
+- **`src/chatView.ts`** — Sidebar chat panel (`ItemView`). Chat threads, message rendering via `MarkdownRenderer`, streaming responses, selection context chips. `setContextAndFocus()` takes text from the context menu and shows a dismissible chip above the input.
+- **`src/chatSession.ts`** — Manages `CopilotSession` instances per chat thread. Delegates `assistant.message_delta` to a replaceable handler so handlers don't stack on reused sessions.
+- **`src/chatTypes.ts`** — Types and constants for chat (`ChatMessage`, `ChatThread`, `CopilotChatSettings`).
+- **`src/inlineEditPopup.ts`** — Floating inline edit popup above the selection (`EditorView.coordsAtPos()`): input, submit, append/replace toggle. Enter submits, Escape dismisses.
+- **`src/inlineDiffView.ts`** — CM6 state field and widgets that show a proposed edit as an inline diff with keep/undo before it is committed (`showInlineDiff()`).
+- **`src/spinnerPlugin.ts`** — CM6 ViewPlugin rendering the braille spinner (`LoaderWidget`) and streamed text preview (`ContentWidget`) as decorations.
+- **`src/requestPositionTracker.ts`** — CM6 StateField that maps tracked selection ranges through document changes, so insertions land correctly while the document changes during streaming.
+
+## Data flow (editor actions)
+
+1. User triggers an action (command palette or direct command) → `executeAction()`
+2. A Copilot session is created with system prompt plus selection/context
+3. The SDK streams `assistant.message_delta` events; chunks are accumulated
+4. `spinnerPlugin.processText()` updates CM6 decorations for the live preview
+5. On completion (or Escape abort) the final text is inserted as one undo step, or reviewed via the inline diff
+6. The session is destroyed and decorations cleared
+
+## Key patterns
+
+- **Streaming preview:** text is shown through CM6 decorations (non-destructive) while streaming, then committed as one editor transaction.
+- **Position tracking:** `requestPositionTracker` keeps the insertion target correct while the document changes.
+- **Abort handling:** AbortController plus an Escape keydown listener; all in-flight requests are tracked for cleanup on unload.
+- **Action system:** actions are `{name, icon, system, prompt, replaceSelection}`. Eight defaults; users add custom actions in settings. Each action is both a palette item and a standalone command.
+- **Chat context injection:** "Send to Copilot Chat" stores the selection as `pendingSelectionContext`, shown as a chip and injected by `buildPromptWithContext()` on send.
+- **Session event delegation:** one `assistant.message_delta` handler per chat session delegates to a replaceable `_currentDeltaHandler`.
+
+## Build
+
+esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018). `build.js` also patches the bundled SDK; see AGENTS.md for the patch list and externals.
+
+## Tests
+
+`node --test tests/`. Tests transpile `src/*.ts` with TypeScript and stub `obsidian`, the SDK and local modules.

@@ -1,0 +1,14 @@
+# Architecture Decision Records
+
+Decisions that span more than one capability or constrain future changes. Per-change decisions stay in the OpenSpec change's `design.md`; when one of them qualifies, it becomes an ADR here and `design.md` links to it.
+
+- Copy `template.md` to `NNNN-short-title.md` with the next number.
+- Status: Proposed → Accepted, later possibly Deprecated or Superseded by NNNN. Never delete or rewrite an accepted ADR; supersede it.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-copilot-via-sdk-and-cli-only.md) | Reach Copilot only through the SDK and the Copilot CLI | Accepted |
+| [0003](0003-build-on-go2engle-plugin.md) | Build on go2engle's GitHub Copilot Integration plugin | Accepted |
+| [0004](0004-openspec-for-specs-and-changes.md) | Use OpenSpec for specs and changes | Accepted |
+| [0005](0005-smart-connections-in-process-adapter.md) | Integrate Smart Connections in-process through one adapter | Accepted |
