@@ -1,0 +1,57 @@
+schema: spec-driven
+
+githubCopilot:
+  cloudAgent: false
+
+# Constraints an agent cannot infer from the code. Codebase facts live in CLAUDE.md / AGENTS.md.
+context: |
+  Product: an Obsidian desktop plugin that runs GitHub Copilot agents inside the vault
+  (custom agents, MCP servers, chat controls, semantic context from Smart Connections).
+  Goals, requirements, capability list and build order: docs/product-spec.md.
+
+  Capabilities: specs live in openspec/specs/<capability>/ and use exactly these names:
+  plugin-settings, diagnostics-logging, runtime-connection, chat-session, chat-controls,
+  conversation-history, vault-context, custom-agents, mcp-servers, tool-permissions,
+  semantic-context, vault-tools, editor-actions.
+  Do not invent new capability names; a new capability needs a product-spec update first.
+
+  Constraints:
+  - Copilot is reached only through @microsoft/copilot-sdk (v2) and the Copilot CLI.
+    No undocumented Copilot endpoints, no other model providers.
+  - Obsidian's Electron cannot run as Node; the CLI always runs as a separate process.
+  - Desktop only; behaviour must hold on Windows, macOS and Linux.
+  - The SDK and CLI versions are pinned, and build.js patches the bundled SDK.
+    Any SDK or CLI version change is its own change and re-checks those patches.
+  - Smart Connections has no documented public API; all access goes through one adapter.
+  - Tokens and MCP credentials never appear in logs or in plain-text plugin data.
+  - Agent writes to the vault require user approval by default.
+
+  Artifacts are written in English.
+
+rules:
+  proposal:
+    - Name the affected capabilities, using the names from docs/product-spec.md
+    - State what is out of scope
+    - Say whether the change adds or changes settings (plugin-settings) or log output (diagnostics-logging)
+  specs:
+    - Describe user-visible behaviour, not implementation details
+    - Every requirement uses SHALL or MUST and has at least one WHEN/THEN scenario
+    - Settings a capability owns are specified with name, allowed values and default
+    - Baseline specs for inherited capabilities describe current behaviour as it is; record bugs and gaps in the proposal, not as requirements
+  design:
+    - Keep Obsidian, the SDK and Smart Connections behind interfaces so domain logic is testable without them
+    - Call out platform differences (Windows TCP vs stdio, CLI discovery paths)
+  tasks:
+    - Every task group ends with npm test and npm run build:release passing
+    - Tests use the existing node:test harness in tests/; each new requirement gets at least one test where it can be tested without Obsidian
+    - Add a task to update CLAUDE.md and AGENTS.md when the architecture changes
+    - Do not bump versions in manifest.json or package.json; releases are separate
+
+operations:
+  apply:
+    guidance:
+      - Run npm test after each task group and report failures before continuing
+      - Do not change the SDK version or the build.js patches unless the change is about them
+  archive:
+    guidance:
+      - Before archiving, check that the capability table in docs/product-spec.md is still accurate

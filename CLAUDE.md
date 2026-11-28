@@ -77,3 +77,11 @@ GitHub Actions workflow (`.github/workflows/main.yml`) runs on pushes to `main` 
 ## Local Development Setup
 
 Copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and edit the vault path. This script copies build artifacts into your Obsidian plugins folder. Then use `npm run dev` for watch mode.
+
+## Spec-Driven Workflow (OpenSpec)
+
+Changes are planned and built with OpenSpec. Product goals, the capability list and the build order are in `docs/product-spec.md`; project rules for artifacts are in `openspec/config.yaml`.
+
+- Specs live in `openspec/specs/<capability>/spec.md`, one per capability, named as in the product spec.
+- Work happens in changes under `openspec/changes/<change>/` (proposal, specs, design, tasks) and is archived when done.
+- Use the OpenSpec skills (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, `openspec-explore`) rather than editing specs ad hoc.
