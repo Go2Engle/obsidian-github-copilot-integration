@@ -1,6 +1,6 @@
 # 0009. Deny all tool requests until approval exists, and run sessions in a plugin-owned directory
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-28
 - Capabilities: tool-permissions, chat-session, editor-actions, runtime-connection, vault-tools, custom-agents, mcp-servers
 
