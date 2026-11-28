@@ -1,22 +1,23 @@
-import { CopilotSession, type SessionEvent } from '@microsoft/copilot-sdk';
+import { CopilotSession } from '@microsoft/copilot-sdk';
 import type CopilotPlugin from './main';
 import { denyAllTools } from './sessionPolicy';
 import { ChatThread } from './chatTypes';
+import { runTurn, type RunTurnOptions, type TurnResult } from './turnRunner';
 
 // ── Chat Session Manager ───────────────────────────────────────────────────────
 
-type AssistantMessageDeltaEvent = Extract<SessionEvent, { type: 'assistant.message_delta' }>;
+/** Timing overrides for runTurn; only tests pass them. */
+type TurnTimingOptions = Pick<RunTurnOptions, 'inactivityMs' | 'abortConfirmMs' | 'timers'>;
 
 export class ChatSessionManager {
   private plugin: CopilotPlugin;
   private activeSessions: Map<string, CopilotSession>;
-  private activeMessageId: number = 0;
-  private handlerRegistered: Set<string> = new Set();
-  private _currentDeltaHandler: ((event: AssistantMessageDeltaEvent) => void) | null = null;
+  private turnTiming: TurnTimingOptions;
 
-  constructor(plugin: CopilotPlugin) {
+  constructor(plugin: CopilotPlugin, turnTiming: TurnTimingOptions = {}) {
     this.plugin = plugin;
     this.activeSessions = new Map();
+    this.turnTiming = turnTiming;
   }
 
   /**
@@ -60,41 +61,38 @@ export class ChatSessionManager {
   }
 
   /**
-   * Send a message and handle streaming response
+   * Run one turn in the thread's session. Output reaches onDelta only while
+   * the turn runs; aborting the signal cancels the turn on the CLI.
    */
   async sendMessage(
     thread: ChatThread,
     content: string,
     onDelta: (deltaContent: string) => void,
     signal?: AbortSignal
-  ): Promise<void> {
+  ): Promise<TurnResult> {
     const session = await this.getOrCreateSession(thread);
     if (!session) {
       throw new Error('Failed to create session');
     }
 
-    // Use a message ID to ensure only the current handler processes deltas
-    const messageId = ++this.activeMessageId;
+    const result = await runTurn(session, content, { ...this.turnTiming, onDelta, signal });
 
-    // Only register one handler per session — subsequent calls reuse it
-    if (!this.handlerRegistered.has(thread.id)) {
-      session.on('assistant.message_delta', (event) => {
-        if (this._currentDeltaHandler) {
-          this._currentDeltaHandler(event);
-        }
-      });
-      this.handlerRegistered.add(thread.id);
+    // The CLI did not confirm the end of the turn: the session may still be
+    // busy, so the next message in this thread gets a new one.
+    if (result.cancelConfirmed === false) {
+      this.dropSession(thread.id);
     }
+    return result;
+  }
 
-    // Set the current handler — old ones are replaced, not stacked
-    this._currentDeltaHandler = (event: AssistantMessageDeltaEvent) => {
-      if (messageId !== this.activeMessageId) return;
-      if (signal?.aborted) return;
-      const deltaContent = event.data.deltaContent || '';
-      onDelta(deltaContent);
-    };
-
-    await session.sendAndWait({ prompt: content });
+  /** Forget a session at once and disconnect it in the background. */
+  private dropSession(threadId: string): void {
+    const session = this.activeSessions.get(threadId);
+    if (!session) return;
+    this.activeSessions.delete(threadId);
+    session.disconnect().catch((error: unknown) => {
+      console.error('Error disconnecting session:', error);
+    });
   }
 
   /**
@@ -109,8 +107,6 @@ export class ChatSessionManager {
         console.error('Error destroying session:', error);
       }
       this.activeSessions.delete(threadId);
-      // A new session for this thread needs its own delta handler.
-      this.handlerRegistered.delete(threadId);
     }
   }
 

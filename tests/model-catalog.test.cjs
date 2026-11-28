@@ -47,6 +47,8 @@ const mocks = {
   './requestPositionTracker': {},
   './inlineEditPopup': {},
   './inlineDiffView': {},
+  // Turns are covered in turn-runner and chat-turns tests; here a turn just ends.
+  './turnRunner': { runTurn: async () => ({ status: 'failed', text: '', error: 'stub turn' }) },
   fs: fsStub,
 };
 function loadSource(file) {

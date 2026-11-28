@@ -7,6 +7,7 @@ import { existsSync, mkdirSync } from 'fs';
 import { homedir } from 'os';
 import { spinnerPlugin, SpinnerPlugin } from './spinnerPlugin';
 import { denyAllTools, getWorkspaceDirectory } from './sessionPolicy';
+import { runTurn, type TurnResult } from './turnRunner';
 import {
   requestPositionTracker,
   trackSelectionRange,
@@ -694,7 +695,7 @@ export default class CopilotPlugin extends Plugin {
     };
 
     let session: CopilotSession | null = null;
-    let accumulatedText = '';
+    let result: TurnResult | null = null;
 
     try {
       // Create a new session with streaming enabled
@@ -714,20 +715,21 @@ export default class CopilotPlugin extends Plugin {
         },
       });
 
-      // Set up event handlers for streaming into decoration (not document)
-      session.on('assistant.message_delta', (event) => {
-        if (abortController.signal.aborted) return;
-        const deltaContent = event.data.deltaContent || '';
-        accumulatedText += deltaContent;
-        onUpdate(accumulatedText);
+      // Stream into the decoration (not the document). Escape aborts the
+      // controller, which cancels the turn on the CLI.
+      let streamedText = '';
+      result = await runTurn(session, action.prompt + (selection ? '\n\n' + selection : ''), {
+        signal: abortController.signal,
+        onDelta: (delta) => {
+          streamedText += delta;
+          onUpdate(streamedText);
+        },
       });
 
-      session.on('assistant.message', () => {
-        // Final message received - handled by finally block
-      });
-
-      // Send the prompt and wait
-      await session.sendAndWait({ prompt: action.prompt + (selection ? '\n\n' + selection : '') });
+      if (result.status === 'failed' || result.status === 'inactive') {
+        console.error('Copilot SDK error:', result.error);
+        new Notice('Copilot error: ' + (result.error ?? 'Unknown error'));
+      }
 
     } catch (error: unknown) {
       if (!abortController.signal.aborted) {
@@ -740,21 +742,21 @@ export default class CopilotPlugin extends Plugin {
       hideSpinner?.();
       this.app.workspace.updateOptions();
 
-      // Clean up session
+      // Clean up the session in the background: after a cancel the CLI did
+      // not confirm, disconnecting may not return.
       if (session) {
-        try {
-          await disconnectSession(session);
-        } catch (error) {
-          console.error('Error destroying session:', error);
-        }
+        disconnectSession(session).catch((error: unknown) => {
+          console.error('Error disconnecting session:', error);
+        });
       }
 
       // Remove this abort controller from the list
       this.abortControllers = this.abortControllers.filter((ac) => ac !== abortController);
 
-      // Insert the final accumulated text into the document if not aborted
-      if (!abortController.signal.aborted) {
-        const finalText = accumulatedText.trim();
+      // Insert only a completed reply; a failed, timed-out or cancelled turn
+      // changes nothing in the note.
+      if (result?.status === 'completed') {
+        const finalText = result.text.trim();
         if (finalText) {
           const trackedRange = selectionTrackerId
             ? getTrackedRange(editorView, selectionTrackerId)

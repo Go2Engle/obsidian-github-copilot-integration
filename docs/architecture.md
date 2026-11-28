@@ -21,7 +21,8 @@ Session policy (ADR 0009, interim until `tool-permissions`):
 
 - **`src/main.ts`** — Plugin entry point. `CopilotPlugin` (extends Obsidian `Plugin`), settings tab (including the model catalog), action modal and the core `executeAction()` streaming logic. Manages CLI detection, SDK client lifecycle, session creation and text insertion. Registers the inline edit command and the "Send to Copilot Chat" context menu.
 - **`src/chatView.ts`** — Sidebar chat panel (`ItemView`). Chat threads, message rendering via `MarkdownRenderer`, streaming responses, selection context chips. `setContextAndFocus()` takes text from the context menu and shows a dismissible chip above the input.
-- **`src/chatSession.ts`** — Manages `CopilotSession` instances per chat thread. Delegates `assistant.message_delta` to a replaceable handler so handlers don't stack on reused sessions.
+- **`src/chatSession.ts`** — Manages `CopilotSession` instances per chat thread and runs each message as a turn through `runTurn()`; drops a session whose cancel the CLI did not confirm.
+- **`src/turnRunner.ts`** — `runTurn()`: sends one prompt and waits for the turn to end (completed, cancelled, failed or inactive), with a per-turn event subscription. Takes a narrow session interface and injectable timers, so it runs in unit tests without the SDK.
 - **`src/sessionPolicy.ts`** — Interim session policy from [ADR 0009](adr/0009-deny-tools-and-own-working-directory.md): `denyAllTools` permission handler and `getWorkspaceDirectory()` for the per-OS working directory. Pure functions, no Obsidian or SDK runtime dependency.
 - **`src/chatTypes.ts`** — Types and constants for chat (`ChatMessage`, `ChatThread`, `CopilotChatSettings`).
 - **`src/inlineEditPopup.ts`** — Floating inline edit popup above the selection (`EditorView.coordsAtPos()`): input, submit, append/replace toggle. Enter submits, Escape dismisses.
@@ -33,19 +34,20 @@ Session policy (ADR 0009, interim until `tool-permissions`):
 
 1. User triggers an action (command palette or direct command) → `executeAction()`
 2. A Copilot session is created with system prompt plus selection/context
-3. The SDK streams `assistant.message_delta` events; chunks are accumulated
+3. `runTurn()` sends the prompt and forwards `assistant.message_delta` chunks while the turn runs
 4. `spinnerPlugin.processText()` updates CM6 decorations for the live preview
-5. On completion (or Escape abort) the final text is inserted as one undo step, or reviewed via the inline diff
-6. The session is destroyed and decorations cleared
+5. When the turn completes (`session.idle`), the text is inserted as one undo step, or reviewed via the inline diff. A failed, inactive or cancelled turn inserts nothing
+6. Decorations are cleared and the session is disconnected in the background
 
 ## Key patterns
 
 - **Streaming preview:** text is shown through CM6 decorations (non-destructive) while streaming, then committed as one editor transaction.
 - **Position tracking:** `requestPositionTracker` keeps the insertion target correct while the document changes.
-- **Abort handling:** AbortController plus an Escape keydown listener; all in-flight requests are tracked for cleanup on unload.
+- **Turns:** `src/turnRunner.ts` runs every turn (chat and editor actions). A turn has no total time limit; it ends on `session.idle` (completed), `session.error` (failed), cancel, or 5 minutes without any event from the CLI (inactive).
+- **Abort handling:** an AbortController per turn (in chat the Stop button or Escape in the chat input; a global Escape listener for editor actions, tracked for cleanup on unload). Aborting calls `session.abort()` and waits up to 10 s for `session.idle`; if the CLI does not confirm, the chat drops that thread's session and the next message creates a new one. In chat, the Send button reads Stop while a turn runs; after a cancel it is disabled until the turn has ended, then reads Send again. Enter does nothing while a turn runs, and the model select is disabled for the whole turn. Sessions are disconnected in the background, so a CLI that does not answer cannot block the end of a turn.
 - **Action system:** actions are `{name, icon, system, prompt, replaceSelection}`. Eight defaults; users add custom actions in settings. Each action is both a palette item and a standalone command.
 - **Chat context injection:** "Send to Copilot Chat" stores the selection as `pendingSelectionContext`, shown as a chip and injected by `buildPromptWithContext()` on send.
-- **Session event delegation:** one `assistant.message_delta` handler per chat session delegates to a replaceable `_currentDeltaHandler`.
+- **Per-turn subscriptions:** each turn subscribes to its session's events for exactly as long as it runs, so output of one turn never reaches another.
 
 ## Build
 

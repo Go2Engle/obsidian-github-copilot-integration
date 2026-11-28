@@ -8,6 +8,21 @@ import {
   CopilotChatSettings,
   DEFAULT_CHAT_SETTINGS,
 } from './chatTypes';
+import type { TurnResult } from './turnRunner';
+
+/** Text a finished chat reply keeps, by how its turn ended. */
+function finalMessageText(result: TurnResult): string {
+  const received = result.text;
+  const withNote = (note: string) => (received ? `${received}\n\n${note}` : note);
+  switch (result.status) {
+    case 'completed':
+      return received;
+    case 'cancelled':
+      return withNote('_Cancelled_');
+    default:
+      return withNote(`_Error: ${result.error ?? 'Unknown error'}_`);
+  }
+}
 
 // ── Copilot Chat View ──────────────────────────────────────────────────────────
 
@@ -149,9 +164,7 @@ export class CopilotChatView extends ItemView {
       cls: 'mod-cta copilot-chat-send',
       text: 'Send',
     });
-    this.sendButton.addEventListener('click', () => {
-      void this.handleSendMessage();
-    });
+    this.sendButton.addEventListener('click', () => this.handleSendButtonClick());
 
     // Model selector row (below input)
     const modelRow = inputContainer.createDiv({ cls: 'copilot-chat-model-row' });
@@ -433,6 +446,9 @@ export class CopilotChatView extends ItemView {
 
   private async handleSendMessage(): Promise<void> {
     if (!this.inputElement || !this.messagesContainer) return;
+    // One turn at a time: Enter and Send do nothing until the previous turn,
+    // including a cancel the CLI has not confirmed yet, has ended.
+    if (this.abortController) return;
 
     const content = this.inputElement.value.trim();
     if (!content) return;
@@ -456,10 +472,7 @@ export class CopilotChatView extends ItemView {
     this.inputElement.value = '';
     this.inputElement.setCssProps({ '--copilot-chat-input-height': 'auto' });
 
-    // Disable send button
-    if (this.sendButton) {
-      this.sendButton.disabled = true;
-    }
+    this.setTurnRunning(true);
 
     // Add user message
     const userMessage: ChatMessage = {
@@ -490,71 +503,84 @@ export class CopilotChatView extends ItemView {
 
     this.scrollToBottom();
 
-    // Set up abort controller
-    this.abortController = new AbortController();
-    const signal = this.abortController.signal;
+    // This turn's controller; Escape aborts it, and only this turn clears it.
+    const controller = new AbortController();
+    this.abortController = controller;
 
-    // Build prompt with context
-    const promptWithContext = await this.buildPromptWithContext(content, selectionContext);
-
-    // Stream response
+    let result: TurnResult;
     let accumulatedText = '';
-
+    let turnEnded = false;
     try {
-      await this.sessionManager.sendMessage(
+      // Build prompt with context
+      const promptWithContext = await this.buildPromptWithContext(content, selectionContext);
+
+      result = await this.sessionManager.sendMessage(
         currentThread,
         promptWithContext,
         (deltaContent: string) => {
-          if (signal.aborted) return;
+          if (turnEnded) return;
           accumulatedText += deltaContent;
           assistantMessage.content = accumulatedText;
           this.updateMessageContent(assistantMessage.id, accumulatedText);
         },
-        signal
+        controller.signal
       );
-
-      // Mark streaming complete
-      assistantMessage.streaming = false;
-      assistantMessageEl.removeClass('copilot-message-streaming');
-
-      // Render final message with markdown
-      this.updateMessageContent(assistantMessage.id, accumulatedText, false);
-
-      // Update thread timestamp
-      currentThread.updated = Date.now();
-
-      // Save settings
-      await this.saveSettings();
     } catch (error) {
-      if (!signal.aborted) {
-        console.error('Error sending message:', error);
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        new Notice(`Error: ${errorMessage}`);
-
-        // Update message with error
-        assistantMessage.content = `_Error: ${errorMessage}_`;
-        assistantMessage.streaming = false;
-        this.updateMessageContent(assistantMessage.id, assistantMessage.content, false);
-      }
+      // Errors before the turn started, e.g. the session could not be created.
+      result = { status: 'failed', text: accumulatedText, error: error instanceof Error ? error.message : 'Unknown error' };
     } finally {
-      // Re-enable send button
-      if (this.sendButton) {
-        this.sendButton.disabled = false;
+      turnEnded = true;
+      if (this.abortController === controller) {
+        this.abortController = null;
       }
-      this.abortController = null;
+      this.setTurnRunning(false);
+    }
+
+    if (result.status === 'failed' || result.status === 'inactive') {
+      console.error('Error sending message:', result.error);
+      new Notice(`Error: ${result.error ?? 'Unknown error'}`);
+    }
+
+    // The message is final now: no later output reaches it.
+    assistantMessage.content = finalMessageText(result);
+    assistantMessage.streaming = false;
+    assistantMessageEl.removeClass('copilot-message-streaming');
+    this.updateMessageContent(assistantMessage.id, assistantMessage.content, false);
+    currentThread.updated = Date.now();
+    await this.saveSettings();
+  }
+
+  /** The button reads Send while idle and Stop while a turn runs. */
+  private handleSendButtonClick(): void {
+    if (this.abortController) {
+      this.handleAbort();
+    } else {
+      void this.handleSendMessage();
     }
   }
 
-  private handleAbort(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-      new Notice('Request aborted');
-
-      // Re-enable send button
-      if (this.sendButton) {
-        this.sendButton.disabled = false;
+  /** While a turn runs the button is a Stop button and the model select is disabled. */
+  private setTurnRunning(running: boolean): void {
+    if (this.sendButton) {
+      this.sendButton.setText(running ? 'Stop' : 'Send');
+      this.sendButton.setAttribute('aria-label', running ? 'Stop the reply' : 'Send message');
+      if (running) {
+        this.sendButton.removeClass('mod-cta');
+      } else {
+        this.sendButton.addClass('mod-cta');
       }
+      this.sendButton.disabled = false;
+    }
+    if (this.modelSelect) this.modelSelect.disabled = running;
+  }
+
+  private handleAbort(): void {
+    // Only ask the turn to stop. The button stays disabled until the turn has
+    // ended (the CLI confirmed the cancel), then setTurnRunning restores Send.
+    if (this.abortController && !this.abortController.signal.aborted) {
+      this.abortController.abort();
+      if (this.sendButton) this.sendButton.disabled = true;
+      new Notice('Request aborted');
     }
   }
 
