@@ -10,8 +10,8 @@
     "dev": "npm run build && node ./watch-and-copy.js"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Christoph Stotzer",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "@codemirror/state": "6.7.6",

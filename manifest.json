@@ -4,7 +4,7 @@
   "version": "1.5.0-rc.1",
   "minAppVersion": "0.16.3",
   "description": "Integrate GitHub Copilot for AI-powered text generation and assistance.",
-  "author": "go2engle",
-  "authorUrl": "https://github.com/go2engle",
+  "author": "Christoph Stotzer",
+  "authorUrl": "https://github.com/cstotzer",
   "isDesktopOnly": true
 }
