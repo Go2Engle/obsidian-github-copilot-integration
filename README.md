@@ -1,11 +1,11 @@
-# GitHub Copilot Integration
+# Copilot Agents
 
 ![Build](https://github.com/cstotzer/obsidian-github-copilot-integration/actions/workflows/main.yml/badge.svg)
 ![Latest Release](https://img.shields.io/github/v/release/cstotzer/obsidian-github-copilot-integration)
 ![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&color=%23483699&label=downloads&query=%24%5B%22copilot-agents%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)
 ![License](https://img.shields.io/github/license/cstotzer/obsidian-github-copilot-integration)
 
-GitHub Copilot Integration is an Obsidian plugin that integrates GitHub Copilot with Obsidian, allowing you to chat with your documents, generate notes, rewrite text, and more using AI directly from your vault.
+Copilot Agents is an Obsidian plugin that integrates GitHub Copilot with Obsidian, allowing you to chat with your documents, generate notes, rewrite text, and more using AI directly from your vault.
 
 This is a fork of [go2engle's GitHub Copilot Integration](https://github.com/Go2Engle/obsidian-github-copilot-integration), maintained by [Christoph Stotzer](https://github.com/cstotzer).
 
@@ -51,7 +51,7 @@ This is a fork of [go2engle's GitHub Copilot Integration](https://github.com/Go2
 ### Getting Started
 
 1. **Install**: Place the plugin folder in your vault's `.obsidian/plugins` directory, or install from the Community Plugins browser (after approval).
-2. **Enable**: Go to Settings → Community Plugins → Enable GitHub Copilot Integration.
+2. **Enable**: Go to Settings → Community Plugins → Enable Copilot Agents.
 
 ### Using the Chat Interface
 

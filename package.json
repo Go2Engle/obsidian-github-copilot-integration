@@ -1,7 +1,7 @@
 {
   "name": "copilot-agents",
   "version": "1.5.0-rc.1",
-  "description": "GitHub Copilot Integration for Obsidian",
+  "description": "Copilot Agents: GitHub Copilot agents for Obsidian",
   "main": "main.js",
   "scripts": {
     "test": "node --test tests/",
