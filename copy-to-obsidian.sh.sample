@@ -4,7 +4,7 @@
 
 PLUGIN_SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_DIST_DIR="$PLUGIN_SRC_DIR/dist"
-OBSIDIAN_PLUGIN_DIR="/path/to/your/obsidian/vault/.obsidian/plugins/github-copilot-integration"
+OBSIDIAN_PLUGIN_DIR="/path/to/your/obsidian/vault/.obsidian/plugins/copilot-agents"
 
 # Ensure destination exists
 mkdir -p "$OBSIDIAN_PLUGIN_DIR"

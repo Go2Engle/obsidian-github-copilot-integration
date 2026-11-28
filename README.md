@@ -2,7 +2,7 @@
 
 ![Build](https://github.com/cstotzer/obsidian-github-copilot-integration/actions/workflows/main.yml/badge.svg)
 ![Latest Release](https://img.shields.io/github/v/release/cstotzer/obsidian-github-copilot-integration)
-![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&color=%23483699&label=downloads&query=%24%5B%22github-copilot-integration%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)
+![Obsidian Downloads](https://img.shields.io/badge/dynamic/json?logo=obsidian&color=%23483699&label=downloads&query=%24%5B%22copilot-agents%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)
 ![License](https://img.shields.io/github/license/cstotzer/obsidian-github-copilot-integration)
 
 GitHub Copilot Integration is an Obsidian plugin that integrates GitHub Copilot with Obsidian, allowing you to chat with your documents, generate notes, rewrite text, and more using AI directly from your vault.
@@ -92,7 +92,7 @@ when the catalog loads.
 ## Installation (Developers)
 
 1. Clone this repository.
-2. Run `mv copy-to-obsidian.sh.sample copy-to-obsidian.sh` and update the `OBSIDIAN_PLUGIN_DIR=` variable to point to your `github-copilot-integration` directory inside the plugins folder within your Obsidian vault.
+2. Run `mv copy-to-obsidian.sh.sample copy-to-obsidian.sh` and update the `OBSIDIAN_PLUGIN_DIR=` variable to point to your `copilot-agents` directory inside the plugins folder within your Obsidian vault.
 3. Run `npm install` to install dependencies.
 4. Run `npm run build` to build the plugin and copy files to your Obsidian plugins folder automatically.
 5. (Optional) Run `npm run dev` to watch for changes and auto-copy files on every modification.

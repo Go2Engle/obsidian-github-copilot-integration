@@ -1,5 +1,5 @@
 {
-  "name": "github-copilot-integration",
+  "name": "copilot-agents",
   "version": "1.5.0-rc.1",
   "description": "GitHub Copilot Integration for Obsidian",
   "main": "main.js",
