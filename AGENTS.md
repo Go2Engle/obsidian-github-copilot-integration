@@ -37,6 +37,16 @@ Local setup: copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and set 
 - **Tests:** tests transpile `src/*.ts` with TypeScript and replace imports with stubs. A new local import in `main.ts` or `chatView.ts` needs a stub in the test file.
 
 ## Workflow (OpenSpec)
+## Manual checks in Obsidian
+
+Agents run manual checks themselves through the official Obsidian CLI (`obsidian`, Obsidian 1.12+, enabled in Settings → General → Command line interface) against the running dev vault. The human only confirms what cannot be checked this way.
+
+- **Dev vault only.** The dev vault is the one `copy-to-obsidian.sh` copies into. Before any check, confirm the open vault is the dev vault (e.g. `obsidian eval code="app.vault.getName()"`); if it is not, stop and ask. Never run checks against another vault.
+- **Loop:** `npm run build` → `obsidian plugin:reload id=copilot-agents` → act (`obsidian eval code="…"`, commands) → verify (`obsidian dev:errors`, `obsidian dev:console level=error`, `obsidian dev:screenshot path=…`, DOM queries through `eval`).
+- **`eval` runs arbitrary code inside Obsidian.** Use it to drive the plugin's UI and read state; never to change settings, delete files or touch files outside the dev vault.
+- **Behaviour of the Copilot CLI itself** (e.g. which tools ask for permission) is checked with the opt-in integration tests (`npm run test:integration`, needs the installed CLI and `copilot login`), not through Obsidian.
+- Record what was checked and how in the change's `tasks.md`, so the check can be repeated.
+
 
 - Plan and build changes with OpenSpec; use the skills (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`, `openspec-explore`) rather than editing specs ad hoc.
 - Specs live in `openspec/specs/<capability>/spec.md`, named exactly as in the product spec.
