@@ -58,3 +58,74 @@ esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018).
 `node --test tests/`. Tests transpile `src/*.ts` with TypeScript and stub `obsidian`, the SDK and local modules.
 
 `npm run test:integration` (`node --test tests-integration/`) runs opt-in tests against the installed Copilot CLI with the real SDK: `tool-permissions.test.cjs` creates sessions with the plugin's session policy and checks that shell, write, read and URL tool requests are rejected and have no effect, and reports tools that ran without a permission request; `turn-lifecycle.test.cjs` runs `runTurn()` against the CLI and checks that a turn ends with `session.idle` and that `session.abort()` is confirmed by `session.idle` within 10 s, with the session usable afterwards. They need `copilot login` and network access, use premium requests, take a few minutes, and skip when the CLI is missing or signed out. They are not part of `npm test` or CI.
+
+## Target architecture
+
+Where the code is going (ADR 0011). Sections above describe today's code; new modules go straight into this structure, and existing code moves when a change touches it.
+
+```mermaid
+flowchart LR
+  UI["ui/<br/>views, modals, settings tab, CM6"] --> CORE
+  MAIN["main.ts<br/>composition root"] --> UI
+  MAIN --> ADP
+  ADP["adapters/<br/>sdk · obsidian · smart-connections · node"] -- implement --> PORTS
+  subgraph CORE["core/ (no outside imports)"]
+    SVC["services and domain logic"] --> PORTS["ports/<br/>interfaces"]
+  end
+  ADP --> EXT["Copilot SDK/CLI · Obsidian API · Smart Connections · file system"]
+```
+
+### Dependency rules
+
+| Folder | May import | Must not import |
+|---|---|---|
+| `src/core/` (incl. `ports/`) | other `core/` modules | `obsidian`, `@microsoft/copilot-sdk`, `@codemirror/*`, `node:*` (also no type-only imports) |
+| `src/adapters/<system>/` | `core/`, its own outside system | `ui/`, other adapters |
+| `src/ui/` | `core/`, `obsidian`, `@codemirror/*` | `@microsoft/copilot-sdk`, `adapters/` |
+| `src/main.ts` | everything | — |
+
+Enforced with ESLint `no-restricted-imports` per folder once ESLint is set up (follow-up tooling change).
+
+### Ports
+
+| Port | Purpose | Adapter |
+|---|---|---|
+| `CopilotRuntime` | start/stop the CLI, state (`starting`, `ready`, `missing`, `incompatible`, `signed-out`, `crashed`), create and resume sessions, list models | `adapters/sdk` |
+| `CopilotSession` | send a prompt, receive core `TurnEvent`s, abort, close | `adapters/sdk` (maps SDK `SessionEvent` to `TurnEvent`) |
+| `PermissionPrompt` | ask the user to approve a tool call | `ui/` (approval dialog, M2); interim deny-all policy in `core/` |
+| `SettingsStorage` | read and write the plugin data file | `adapters/obsidian` (`loadData`/`saveData`) |
+| `LogSink` | write log lines | `adapters/node` (rotating file, ADR 0008) |
+| `VaultAccess` | read, search and write notes in scoped folders | `adapters/obsidian` |
+| `SemanticIndex` | semantic search, related notes, blocks | `adapters/smart-connections` (ADR 0005) |
+| `Clock` / timers | time and timeouts, faked in tests | `adapters/node` |
+
+### Modules per capability
+
+| Capability | `core/` | Adapters | `ui/` |
+|---|---|---|---|
+| `plugin-settings` | settings model, defaults, validation, migration, `SettingsStore` with change events | `SettingsStorage` (obsidian) | settings tab shell, one section per capability |
+| `diagnostics-logging` | `Logger` (levels, redaction) | `LogSink` (node), CLI log level via `CopilotRuntime` | logging section |
+| `runtime-connection` | runtime state machine, version and sign-in rules | `CopilotRuntime` (sdk: discovery, env, start/stop, `getAuthStatus`) | runtime status display |
+| `chat-session` | `runTurn`, turn and conversation-session lifecycle | `CopilotSession` (sdk) | chat view |
+| `chat-controls` | edit/resend and regenerate rules | — | message actions |
+| `conversation-history` | conversation model, store | `SettingsStorage` or a dedicated storage port | conversation list |
+| `vault-context` | context building, size limits | `VaultAccess` (obsidian) | context chips |
+| `custom-agents` | agent definition parsing and validation | vault file loading (obsidian) | agent picker |
+| `mcp-servers` | MCP config parsing, server status and failure model (ADR 0010) | status from `CopilotRuntime` (sdk) | MCP status, failure notices |
+| `tool-permissions` | permission policy | `PermissionPrompt` (ui) | approval dialog |
+| `semantic-context` | ranking and context assembly | `SemanticIndex` (smart-connections) | related-notes chips |
+| `vault-tools` | tool definitions, scoping, undo journal | `VaultAccess` (obsidian), SDK tool registration (sdk) | diff preview |
+| `editor-actions` | action model, prompt building | — | action palette, inline edit, CM6 helpers |
+
+### Events and errors
+
+- Core services expose typed events (for example `RuntimeStateChanged`, `SettingsChanged`, `TurnEvent`, `McpServerFailed`) through a small subscribe/unsubscribe emitter in `core/`; the UI subscribes, core never calls the UI.
+- Failures cross the boundary as core error types with a user-facing reason (`CliMissing`, `CliIncompatible`, `SignedOut`, `McpServerFailed`, `TurnInactive`, …). Adapters translate SDK and OS errors into these; the UI decides how to show them (notice, inline message, status). Logging happens where the error is translated.
+
+### Migration of existing code
+
+- `src/turnRunner.ts` → `core/turn/`. Its `TurnSession` becomes the `CopilotSession` port, and the type-only import of the SDK's `SessionEvent` is replaced by a core `TurnEvent` mapped in `adapters/sdk`.
+- `src/sessionPolicy.ts` → the deny-all policy to `core/permissions/`, `getWorkspaceDirectory` to `adapters/node/` (it reads platform paths).
+- `src/chatSession.ts`, CLI discovery and client lifecycle from `src/main.ts` → `adapters/sdk/` and `core/` in the `chat-session` and `runtime-connection` changes.
+- `src/spinnerPlugin.ts`, `src/requestPositionTracker.ts`, `src/inlineDiffView.ts`, `src/inlineEditPopup.ts` → `ui/editor/` when `editor-actions` is touched.
+- `src/chatView.ts` → `ui/chat/`, shrinking as its logic moves to core.
