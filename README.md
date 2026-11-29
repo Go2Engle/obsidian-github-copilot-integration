@@ -7,7 +7,7 @@
 
 Copilot Agents is an Obsidian plugin that integrates GitHub Copilot with Obsidian, allowing you to chat with your documents, generate notes, rewrite text, and more using AI directly from your vault.
 
-This is a fork of [go2engle's GitHub Copilot Integration](https://github.com/Go2Engle/obsidian-github-copilot-integration), maintained by [Christoph Stotzer](https://github.com/cstotzer).
+This is a fork of [GitHub Copilot Integration](https://github.com/Go2Engle/obsidian-github-copilot-integration) by Chris Engle ([@Go2Engle](https://github.com/Go2Engle)), maintained by [Christoph Stotzer](https://github.com/cstotzer). See [Credits](#credits).
 
 <img src="demo.gif" width="600">
 
@@ -124,11 +124,17 @@ The SDK automatically handles:
 - Message formatting and protocol communication
 - Streaming chunk buffering and delivery
 
+## Credits
+
+Copilot Agents is built on [GitHub Copilot Integration](https://github.com/Go2Engle/obsidian-github-copilot-integration), written by Chris Engle ([@Go2Engle](https://github.com/Go2Engle)). His plugin is the foundation of this one: the Copilot SDK integration, the streaming chat sidebar with saved conversations, inline edit, send-to-chat, and the action palette with its built-in actions all come from it. Thank you, Chris, for building it and releasing it under the MIT licence.
+
+This fork is extending it towards Copilot agents (custom agents, MCP servers, tool permissions, semantic context; see [docs/product-spec.md](docs/product-spec.md)) and restructuring the code along the way. Please report issues with this fork here, not in the original repository.
+
 ## License
 
-MIT
+[MIT](LICENSE). Copyright (c) 2026 go2engle (the original plugin) and Copyright (c) 2026 Christoph Stotzer (changes in this fork).
 
 ---
 
-> **Disclaimer:** This entire plugin was vibe coded using GitHub Copilot. Use at your own risk!
+> **Disclaimer:** The original plugin was, in its author's words, vibe coded using GitHub Copilot. Use at your own risk!
 
