@@ -21,6 +21,8 @@ Obsidian desktop plugin that runs GitHub Copilot inside the vault. It talks to a
 ```bash
 npm install              # Install dependencies
 npm test                 # node --test tests/ (also runs in CI)
+npm run lint             # ESLint: ADR 0011 dependency rules (errors) + recommended rules (runs in CI)
+npm run typecheck        # tsc --noEmit (runs in CI)
 npm run test:integration # Opt-in tests against the installed Copilot CLI (needs copilot login; not in CI)
 npm run build            # Build + copy to the local dev vault (needs copy-to-obsidian.sh)
 npm run build:release    # Production build only (used by CI)
@@ -35,6 +37,7 @@ Local setup: copy `copy-to-obsidian.sh.sample` to `copy-to-obsidian.sh` and set 
 - **SDK ↔ CLI versions:** v2 SDK speaks protocol 4 and needs CLI ≥ 1.0.117. Always use a spawned connection with an explicit CLI `path` and `env` and `mode: 'coding-agent'`. Never omit `runtime`: the v2 default loads a native in-process runtime (needs `koffi`); without a `path` the SDK downloads its own runtime.
 - **Transport per OS:** Windows uses TCP (`RuntimeConnection.forSpawnedTcp`), macOS/Linux use stdio (`RuntimeConnection.forSpawnedStdio`).
 - **Externals:** `obsidian`, `electron`, `@codemirror/state`, `@codemirror/view` (provided by Obsidian) and `koffi` (unused in-process transport) are not bundled.
+- **Architecture lint:** `eslint.config.mjs` has one rule block per folder (`src/core/`, `src/adapters/`, `src/ui/`). A new top-level folder under `src/` gets no rules until you add a block for it, and a case in `tests/architecture-rules.test.cjs`.
 - **Tests:** tests transpile `src/*.ts` with TypeScript and replace imports with stubs. A new local import in `main.ts` or `chatView.ts` needs a stub in the test file.
 
 ## Manual checks in Obsidian
@@ -54,7 +57,7 @@ Agents run manual checks themselves through the official Obsidian CLI (`obsidian
 - Before archiving a change, run the verify workflow (`openspec-verify-change`), and again after every fix. Archive only when it reports no critical issues and every warning is fixed or accepted by the human.
 - Agents fix critical issues and warnings themselves (code and tests, or the artifacts via `openspec-update-change` when the spec or design was wrong). Only the human accepts a warning without a fix; record it with its reason in `tasks.md`.
 - A decision in a change's `design.md` that affects more than one capability or constrains future changes becomes an ADR in `docs/adr/`; `design.md` links to it.
-- Place code per the target architecture (`docs/architecture.md`, ADR 0011): `src/core/` imports nothing from Obsidian, the SDK, CodeMirror or Node; outside systems live in `src/adapters/`; Obsidian UI in `src/ui/`; `main.ts` wires them. Move existing code into this structure when a change touches it.
+- Place code per the target architecture (`docs/architecture.md`, ADR 0011): `src/core/` imports nothing from Obsidian, the SDK, CodeMirror or Node; outside systems live in `src/adapters/`; Obsidian UI in `src/ui/`; `main.ts` wires them. `npm run lint` enforces these rules (`eslint.config.mjs`). Move existing code into this structure when a change touches it.
 - When a change alters structure, update `docs/architecture.md` in the same change.
 - Before refactoring code that baseline requirements cover, add tests for the requirements it touches against the current code, then move the code.
 

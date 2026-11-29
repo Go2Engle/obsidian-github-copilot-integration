@@ -8,7 +8,9 @@
     "test:integration": "node --test tests-integration/",
     "build": "node build.js && bash ./copy-to-obsidian.sh",
     "build:release": "node build.js --production",
-    "dev": "npm run build && node ./watch-and-copy.js"
+    "dev": "npm run build && node ./watch-and-copy.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "Christoph Stotzer",
@@ -20,9 +22,13 @@
     "@microsoft/copilot-sdk": "2.0.4"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "^25.9.12",
     "esbuild": "^0.27.7",
+    "eslint": "10.16.0",
+    "globals": "17.14.0",
     "obsidian": "^1.14.4",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "8.74.0"
   }
 }

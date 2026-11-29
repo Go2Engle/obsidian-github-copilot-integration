@@ -1,0 +1,34 @@
+name: CI
+
+# Lint, type check, tests and production build on every push and pull request.
+# The Copilot CLI integration tests (npm run test:integration) are not run here:
+# they need the installed CLI and `copilot login`.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Same Node version as the release workflow (main.yml).
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:release

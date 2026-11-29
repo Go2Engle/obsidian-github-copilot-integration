@@ -61,7 +61,7 @@ jobs:
       - name: Build plugin
         if: steps.version.outputs.exists == 'false'
         run: |
-          npm install
+          npm ci
           npm test
           npm run build:release
 

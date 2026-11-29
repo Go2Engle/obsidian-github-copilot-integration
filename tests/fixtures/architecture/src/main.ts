@@ -1,0 +1,9 @@
+import { Plugin } from 'obsidian';
+import { CopilotClient } from '@microsoft/copilot-sdk';
+import { EditorView } from '@codemirror/view';
+import { readFile } from 'node:fs';
+import * as path from 'path';
+import { value } from './core/other';
+import { thing } from './adapters/a/own';
+import { other } from './adapters/b/thing';
+import { view } from './ui/allowed';

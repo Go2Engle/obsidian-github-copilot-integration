@@ -58,6 +58,8 @@ esbuild (`build.js`): entry `src/main.ts` → `dist/main.js` (CommonJS, ES2018).
 
 `node --test tests/`. Tests transpile `src/*.ts` with TypeScript and stub `obsidian`, the SDK and local modules. Shared helpers live in `tests/helpers/`: `loadSource(file, mocks)` transpiles a module and resolves its imports from `mocks` first, and `fakeTimers()` is a manual clock for `runTurn`'s injectable timers.
 
+CI (`.github/workflows/ci.yml`) runs on every push and pull request, on Node 20: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build:release`. The release workflow (`main.yml`) runs `npm ci`, `npm test` and the build again before it publishes.
+
 `npm run test:integration` (`node --test tests-integration/`) runs opt-in tests against the installed Copilot CLI with the real SDK: `tool-permissions.test.cjs` creates sessions with the plugin's session policy and checks that shell, write, read and URL tool requests are rejected and have no effect, and reports tools that ran without a permission request; `turn-lifecycle.test.cjs` runs `runTurn()` against the CLI and checks that a turn ends with `session.idle` and that `session.abort()` is confirmed by `session.idle` within 10 s, with the session usable afterwards. They need `copilot login` and network access, use premium requests, take a few minutes, and skip when the CLI is missing or signed out. They are not part of `npm test` or CI.
 
 ## Target architecture
@@ -85,7 +87,7 @@ flowchart LR
 | `src/ui/` | `core/`, `obsidian`, `@codemirror/*` | `@microsoft/copilot-sdk`, `adapters/` |
 | `src/main.ts` | everything | — |
 
-Enforced with ESLint `no-restricted-imports` per folder once ESLint is set up (follow-up tooling change).
+Enforced by `npm run lint` (`eslint.config.mjs`, also in CI), one block per folder. Package bans use `@typescript-eslint/no-restricted-imports`, which also catches `import type` and `import x = require()`. Bare Node built-in names come from `node:module`'s `builtinModules`. Relative imports between folders are checked by the local rule `architecture/folder-boundaries` (`eslint-rules/folder-boundaries.mjs`). It maps both ends of an import to `core`, `adapters/<system>` or `ui` relative to ESLint's working directory, so it covers any adapter folder without listing them. In `src/core/`, `no-restricted-syntax` also forbids `import('…')` types, dynamic `import()` and `require()`. Files directly in `src/` (today's modules and `main.ts`) are unrestricted. `tests/architecture-rules.test.cjs` lints fixtures under `tests/fixtures/architecture/` and checks that each forbidden import is reported and the allowed ones are not.
 
 ### Ports
 
