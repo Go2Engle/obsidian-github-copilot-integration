@@ -48,6 +48,7 @@ Session policy (ADR 0009, interim until `tool-permissions`):
 - **Action system:** actions are `{name, icon, system, prompt, replaceSelection}`. Eight defaults; users add custom actions in settings. Each action is both a palette item and a standalone command.
 - **Chat context injection:** "Send to Copilot Chat" stores the selection as `pendingSelectionContext`, shown as a chip and injected by `buildPromptWithContext()` on send.
 - **Per-turn subscriptions:** each turn subscribes to its session's events for exactly as long as it runs, so output of one turn never reaches another.
+- **Plugin data file:** plugin options sit at the top level of `data.json` and chat history under `chatSettings`. Every write goes through `CopilotPlugin.updateData()`, which runs writes one after another and applies each on top of the current file, so saving one part never drops the other (`saveSettings()`, `saveChatSettings()`).
 
 ## Build
 

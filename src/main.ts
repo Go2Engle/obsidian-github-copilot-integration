@@ -15,6 +15,7 @@ import {
   releaseTrackedRange,
 } from './requestPositionTracker';
 import { CopilotChatView, VIEW_TYPE_COPILOT_CHAT } from './chatView';
+import type { CopilotChatSettings } from './chatTypes';
 import { InlineEditPopup, InlineEditMode } from './inlineEditPopup';
 import { inlineDiffField, showInlineDiff } from './inlineDiffView';
 
@@ -296,6 +297,8 @@ export default class CopilotPlugin extends Plugin {
   private escapeHandler: (event: KeyboardEvent) => void;
   private activeInlineEditPopup: InlineEditPopup | null = null;
   private pendingDiffReview = false;
+  /** Tail of the queue of writes to the plugin data file (see updateData). */
+  private dataWrite: Promise<void> | null = null;
 
   constructor(app: App, manifest: PluginManifest) {
     super(app, manifest);
@@ -823,8 +826,28 @@ export default class CopilotPlugin extends Plugin {
     }
   }
 
+  /** Saves the plugin options; other parts of the data file (chat history) are kept. */
   async saveSettings() {
-    await this.saveData(this.settings);
+    await this.updateData((data) => ({ ...data, ...this.settings }));
+  }
+
+  /** Saves the chat history under `chatSettings`; the plugin options are kept. */
+  async saveChatSettings(chatSettings: CopilotChatSettings) {
+    await this.updateData((data) => ({ ...data, chatSettings }));
+  }
+
+  /**
+   * The only write path to the plugin data file. Writes run one after another;
+   * each reads the current file and applies its change on top, so no save
+   * drops what another one wrote. A failed write rejects for its caller only.
+   */
+  updateData(apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+    const write = (this.dataWrite ?? Promise.resolve()).then(async () => {
+      const loaded: unknown = await this.loadData();
+      await this.saveData(apply(isRecord(loaded) ? loaded : {}));
+    });
+    this.dataWrite = write.catch(() => { /* the caller gets the error; later writes still run */ });
+    return write;
   }
 }
 

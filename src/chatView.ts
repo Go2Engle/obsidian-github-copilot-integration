@@ -678,8 +678,7 @@ export class CopilotChatView extends ItemView {
   }
 
   async saveSettings(): Promise<void> {
-    const data = (await this.plugin.loadData()) as Record<string, unknown> | null;
-    await this.plugin.saveData({ ...data, chatSettings: this.settings });
+    await this.plugin.saveChatSettings(this.settings);
   }
 }
 
