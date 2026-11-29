@@ -37,4 +37,4 @@
 
 - Set ADR 0009 to Accepted when the change is archived.
 - Mention in the next release notes that tools are disabled until the approval dialog ships.
-- Repeat check 3.2 on Windows (TCP) and Linux before the next final release.
+- Repeat check 3.2 on Windows (TCP) and Linux before the next final release. On Windows also check the `runtime-connection` baseline scenarios that have not been run there (`baseline-settings-runtime-chat`): the CLI is found through the user or machine `PATH` stored in the registry when it is in none of the well-known locations, and a `.cmd` CLI path (for example the npm wrapper `%APPDATA%\npm\copilot.cmd`) starts through `cmd.exe` and connects.
