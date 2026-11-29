@@ -1,8 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
+const { loadSource } = require('./helpers/load-source.cjs');
 
 const notices = [];
 class Notice {
@@ -51,25 +49,11 @@ const mocks = {
   './turnRunner': { runTurn: async () => ({ status: 'failed', text: '', error: 'stub turn' }) },
   fs: fsStub,
 };
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(
-    (id) => mocks[id] || require(id),
-    moduleStub,
-    moduleStub.exports,
-  );
-  return moduleStub.exports;
-}
-
-const sessionPolicy = loadSource('sessionPolicy.ts');
+const sessionPolicy = loadSource('sessionPolicy.ts', mocks);
 mocks['./sessionPolicy'] = sessionPolicy;
-const { CopilotChatView } = loadSource('chatView.ts');
+const { CopilotChatView } = loadSource('chatView.ts', mocks);
 mocks['./chatView'] = { CopilotChatView, VIEW_TYPE_COPILOT_CHAT: 'copilot-chat' };
-const Plugin = loadSource('main.ts').default;
+const Plugin = loadSource('main.ts', mocks).default;
 
 function createPlugin() {
   const plugin = Object.create(Plugin.prototype);
@@ -212,7 +196,7 @@ test('a working directory that cannot be created stops the start', async () => {
 });
 
 test('chat sessions deny tools and run in the plugin-owned working directory', async () => {
-  const { ChatSessionManager } = loadSource('chatSession.ts');
+  const { ChatSessionManager } = loadSource('chatSession.ts', mocks);
   const createdWith = [];
   const plugin = {
     workspaceDirectory: '/state/copilot-agents/workspace',

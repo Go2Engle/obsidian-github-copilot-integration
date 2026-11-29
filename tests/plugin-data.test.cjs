@@ -2,9 +2,7 @@
 // share one file and one serialized write path (fix-settings-overwrite).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
+const { loadSource } = require('./helpers/load-source.cjs');
 
 const mocks = {
   obsidian: {
@@ -22,23 +20,9 @@ const mocks = {
   fs: { existsSync: () => false, mkdirSync: () => {} },
 };
 
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(
-    (id) => mocks[id] || require(id),
-    moduleStub,
-    moduleStub.exports,
-  );
-  return moduleStub.exports;
-}
-
-const { CopilotChatView } = loadSource('chatView.ts');
+const { CopilotChatView } = loadSource('chatView.ts', mocks);
 mocks['./chatView'] = { CopilotChatView, VIEW_TYPE_COPILOT_CHAT: 'copilot-chat' };
-const Plugin = loadSource('main.ts').default;
+const Plugin = loadSource('main.ts', mocks).default;
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 

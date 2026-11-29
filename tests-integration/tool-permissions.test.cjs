@@ -14,22 +14,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
-const ts = require('typescript');
+const { loadSource } = require('../tests/helpers/load-source.cjs');
 
 const TURN_TIMEOUT_MS = 180_000;
 // Tools the runtime may use for itself without a permission request. Anything
 // else that runs without one fails the test.
 const INTERNAL_TOOLS = new Set(['report_intent', 'think', 'task_complete', 'update_todo']);
-
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(require, moduleStub, moduleStub.exports);
-  return moduleStub.exports;
-}
 
 function findCli() {
   if (process.env.COPILOT_CLI_PATH) {

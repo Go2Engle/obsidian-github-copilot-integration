@@ -1,51 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
-
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(require, moduleStub, moduleStub.exports);
-  return moduleStub.exports;
-}
+const { loadSource } = require('./helpers/load-source.cjs');
+const { fakeTimers } = require('./helpers/fake-timers.cjs');
 
 const { runTurn, INACTIVITY_LIMIT_MS, ABORT_CONFIRM_MS, INACTIVITY_MESSAGE } = loadSource('turnRunner.ts');
-
-/** Manual clock: timers only fire when the test advances time. */
-function fakeTimers() {
-  let now = 0;
-  let nextId = 1;
-  const pending = new Map();
-  return {
-    setTimeout(callback, ms) {
-      const id = nextId++;
-      pending.set(id, { at: now + ms, callback });
-      return id;
-    },
-    clearTimeout(id) {
-      pending.delete(id);
-    },
-    advance(ms) {
-      const until = now + ms;
-      for (;;) {
-        const due = [...pending.entries()].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        pending.delete(due[0]);
-        now = due[1].at;
-        due[1].callback();
-      }
-      now = until;
-    },
-    get pendingCount() {
-      return pending.size;
-    },
-  };
-}
 
 function fakeSession({ sendError } = {}) {
   const handlers = new Set();

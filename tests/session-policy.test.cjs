@@ -1,18 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
-
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(require, moduleStub, moduleStub.exports);
-  return moduleStub.exports;
-}
+const { loadSource } = require('./helpers/load-source.cjs');
 
 const { denyAllTools, getWorkspaceDirectory, TOOL_DENIED_FEEDBACK } = loadSource('sessionPolicy.ts');
 

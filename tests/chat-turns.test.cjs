@@ -2,9 +2,8 @@
 // actions (executeAction) with the real turn runner, a fake client and fake timers.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const ts = require('typescript');
+const { loadSource } = require('./helpers/load-source.cjs');
+const { fakeTimers } = require('./helpers/fake-timers.cjs');
 
 const notices = [];
 class Notice {
@@ -30,49 +29,14 @@ const mocks = {
   fs: { existsSync: () => false, mkdirSync: () => {} },
 };
 
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(
-    (id) => mocks[id] || require(id),
-    moduleStub,
-    moduleStub.exports,
-  );
-  return moduleStub.exports;
-}
-
-mocks['./sessionPolicy'] = loadSource('sessionPolicy.ts');
-const turnRunner = loadSource('turnRunner.ts');
+mocks['./sessionPolicy'] = loadSource('sessionPolicy.ts', mocks);
+const turnRunner = loadSource('turnRunner.ts', mocks);
 mocks['./turnRunner'] = turnRunner;
-const { ChatSessionManager } = loadSource('chatSession.ts');
+const { ChatSessionManager } = loadSource('chatSession.ts', mocks);
 mocks['./chatSession'] = { ChatSessionManager };
-const { CopilotChatView } = loadSource('chatView.ts');
+const { CopilotChatView } = loadSource('chatView.ts', mocks);
 mocks['./chatView'] = { CopilotChatView, VIEW_TYPE_COPILOT_CHAT: 'copilot-chat' };
-const Plugin = loadSource('main.ts').default;
-
-function fakeTimers() {
-  let now = 0;
-  let nextId = 1;
-  const pending = new Map();
-  return {
-    setTimeout(callback, ms) { const id = nextId++; pending.set(id, { at: now + ms, callback }); return id; },
-    clearTimeout(id) { pending.delete(id); },
-    advance(ms) {
-      const until = now + ms;
-      for (;;) {
-        const due = [...pending.entries()].filter(([, t]) => t.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        pending.delete(due[0]);
-        now = due[1].at;
-        due[1].callback();
-      }
-      now = until;
-    },
-  };
-}
+const Plugin = loadSource('main.ts', mocks).default;
 
 function fakeSession() {
   const handlers = new Set();

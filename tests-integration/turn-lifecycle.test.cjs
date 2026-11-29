@@ -6,19 +6,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
-const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const ts = require('typescript');
-
-function loadSource(file) {
-  const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const moduleStub = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(require, moduleStub, moduleStub.exports);
-  return moduleStub.exports;
-}
+const { loadSource } = require('../tests/helpers/load-source.cjs');
 
 function findCli() {
   if (process.env.COPILOT_CLI_PATH) {
