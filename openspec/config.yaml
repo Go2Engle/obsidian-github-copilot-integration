@@ -50,6 +50,7 @@ rules:
     - Do not bump versions in manifest.json or package.json; releases are separate
     - Manual checks are written so an agent can run them through the Obsidian CLI against the dev vault (see AGENTS.md, Manual checks in Obsidian); state the exact steps and expected result, and mark only what truly needs a human as "(human)"
     - Checks of Copilot CLI behaviour that do not need Obsidian go into the opt-in integration tests (npm run test:integration)
+    - A change that refactors code covered by baseline requirements first adds tests for the requirements it touches, against the current code, before moving code
 
 operations:
   apply:
