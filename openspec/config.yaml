@@ -39,7 +39,7 @@ rules:
     - Settings a capability owns are specified with name, allowed values and default
     - Baseline specs for inherited capabilities describe current behaviour as it is; record bugs and gaps in the proposal, not as requirements
   design:
-    - Follow the target architecture in docs/architecture.md and ADR 0011: domain logic in src/core with ports, outside systems in src/adapters, Obsidian UI in src/ui; name the folders and ports a change adds or uses
+    - Follow the target architecture in docs/architecture.md and ADR 0011 - domain logic in src/core with ports, outside systems in src/adapters, Obsidian UI in src/ui; name the folders and ports a change adds or uses
     - Call out platform differences (Windows TCP vs stdio, CLI discovery paths)
     - A decision that affects more than one capability or constrains future changes becomes an ADR in docs/adr/ (copy docs/adr/template.md, next number); design.md links to it instead of repeating it
     - Check existing ADRs in docs/adr/ and do not contradict an accepted ADR; supersede it with a new ADR instead
